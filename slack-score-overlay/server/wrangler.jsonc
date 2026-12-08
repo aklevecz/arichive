@@ -1,0 +1,24 @@
+{
+	// The collector and scorer behind the Slack Score Overlay extension.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "slack-score-server",
+	"main": "src/index.js",
+	"compatibility_date": "2025-09-01",
+	"compatibility_flags": ["nodejs_compat"],
+	// Create with: wrangler d1 create slack_scores  → paste the returned database_id below.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "slack_scores",
+			"database_id": "REPLACE_WITH_YOUR_DATABASE_ID",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Every minute, re-score tracked people who have posted since their last score.
+	"triggers": { "crons": ["* * * * *"] }
+	// Secrets, set each with `wrangler secret put NAME` (local dev: .dev.vars, gitignored):
+	//   ANTHROPIC_API_KEY     pays for the scoring
+	//   SLACK_SIGNING_SECRET  proves incoming events are from Slack
+	//   SLACK_BOT_TOKEN       xoxb-…, used to look up display names
+	//   ACCESS_TOKEN          any long random string; the extension sends it to read scores
+}

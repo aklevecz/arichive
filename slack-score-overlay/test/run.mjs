@@ -1,9 +1,16 @@
-// End-to-end check: loads the built extension into Chromium, serves a Slack-shaped page at
-// app.slack.com, answers the Claude API call with a canned stream, and walks the whole
-// flow from picking a person to the rendered score. No network and no API key needed.
+// End-to-end check of the whole chain, with nothing mocked inside it:
+//
+//   signed Slack events -> the Worker (run locally by wrangler, real D1 database)
+//     -> scheduled scoring -> the built extension in Chromium -> badges and panel
+//
+// Only the two outside services are stand-ins: a local server plays the Claude API and
+// Slack's users.info. No keys and no network are needed.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,135 +19,349 @@ process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const extension = path.resolve(here, '..');
+const serverDir = path.join(extension, 'server');
+const wrangler = path.join(serverDir, 'node_modules', '.bin', 'wrangler');
 const out = path.join(here, 'out');
 mkdirSync(out, { recursive: true });
 
-const judgement = {
-	enough_evidence: true,
-	responses_scored: 4,
-	dimensions: {
-		relevance: { score: 9, why: 'Each reply goes straight at the question asked.' },
-		substance: { score: 8, why: 'Names the cause, the command and the version that fixes it.' },
-		actionability: {
-			score: 7,
-			why: 'Two replies give a concrete next step; one leaves Tom searching.'
-		},
-		clarity: { score: 9, why: 'Short and unambiguous.' }
-	},
-	summary:
-		'Dana diagnoses problems quickly and usually hands over the exact fix. The one weak spot is a vague pointer to the infra repo.',
-	strongest_message_id: 'm3',
-	weakest_message_id: 'm8'
-};
-// 0.3*9 + 0.3*8 + 0.25*7 + 0.15*9 = 8.2
-const expectedOverall = '82';
+const SIGNING_SECRET = 'test-signing-secret';
+const ACCESS_TOKEN = 'test-access-token';
+const WORKER_PORT = 8791;
+const worker = `http://127.0.0.1:${WORKER_PORT}`;
 
+const NAMES = { U1: 'Dana Reyes', U2: 'Priya Shah', U3: 'Tom Okafor' };
+// The same conversation test/fixture.html renders, as Slack would deliver it.
+const CONVERSATION = [
+	[
+		'U2',
+		'Staging deploys are failing with "image pull backoff" since this morning. Anyone know what changed?'
+	],
+	['U1', 'The registry token rotated at 9am. Staging still has the old pull secret.'],
+	[
+		'U1',
+		'Run `make rotate-pull-secret ENV=staging` and redeploy. Takes about two minutes. Runbook: <https://wiki.acme.test/registry-rotation>'
+	],
+	['U2', 'That fixed it, thank you!'],
+	['U3', 'Is it safe to bump the node pool to 1.31 this week?'],
+	[
+		'U1',
+		'Not yet <@U3>. The ingress controller we pin breaks on 1.31, the fix lands in 4.12. I would wait for that, should be next Tuesday.'
+	],
+	['U3', 'ok. where do I see which version we pin?'],
+	['U1', 'somewhere in the infra repo I think'],
+	['U1', 'anyone up for lunch at 12:30?'],
+	['U2', 'yes!']
+];
+const T0 = Math.floor(Date.now() / 1000) - 3600;
+const tsOf = (i) => `${T0 + i * 90}.000100`;
+
+// --- Stand-in for the Claude API and Slack's users.info ---------------------------------
+
+const claudeRequests = [];
 const sse = (events) =>
 	events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('');
-const cannedStream = sse([
-	{
-		type: 'message_start',
-		message: {
-			id: 'msg_test',
-			type: 'message',
-			role: 'assistant',
-			model: 'claude-opus-5-5',
-			content: [],
-			stop_reason: null,
-			stop_sequence: null,
-			usage: { input_tokens: 1, output_tokens: 1 }
-		}
-	},
-	{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-	{
-		type: 'content_block_delta',
-		index: 0,
-		delta: { type: 'text_delta', text: JSON.stringify(judgement) }
-	},
-	{ type: 'content_block_stop', index: 0 },
-	{
-		type: 'message_delta',
-		delta: { stop_reason: 'end_turn', stop_sequence: null },
-		usage: { output_tokens: 1 }
-	},
-	{ type: 'message_stop' }
-]);
 
-const profile = mkdtempSync(path.join(tmpdir(), 'slack-score-'));
-const context = await chromium.launchPersistentContext(profile, {
-	channel: 'chromium',
-	viewport: { width: 1180, height: 720 },
-	deviceScaleFactor: 2,
-	args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
+function judgementFor(body) {
+	const transcript = JSON.parse(body.messages[0].content.split('\n\n').slice(1).join('\n\n'));
+	const idOf = (needle) => transcript.messages.find((m) => m.text.includes(needle))?.id ?? '';
+	// The first run scores 82 (0.3*9 + 0.3*8 + 0.25*7 + 0.15*9 = 8.2); later runs score 90.
+	const [relevance, substance, actionability, clarity] =
+		claudeRequests.length === 1 ? [9, 8, 7, 9] : [9, 9, 9, 9];
+	return {
+		enough_evidence: true,
+		responses_scored: transcript.messages.filter((m) => m.is_target).length - 1,
+		dimensions: {
+			relevance: { score: relevance, why: 'Each reply goes straight at the question asked.' },
+			substance: { score: substance, why: 'Names the cause, the command and the fix version.' },
+			actionability: { score: actionability, why: 'Most replies give a concrete next step.' },
+			clarity: { score: clarity, why: 'Short and unambiguous.' }
+		},
+		summary: 'Dana diagnoses problems quickly and usually hands over the exact fix.',
+		strongest_message_id: idOf('make rotate-pull-secret'),
+		weakest_message_id: idOf('somewhere in the infra repo')
+	};
+}
+
+const outside = createServer((req, res) => {
+	const url = new URL(req.url, 'http://x');
+	if (url.pathname.endsWith('/users.info')) {
+		const name = NAMES[url.searchParams.get('user')];
+		res.setHeader('content-type', 'application/json');
+		return res.end(JSON.stringify(name ? { ok: true, user: { real_name: name } } : { ok: false }));
+	}
+	let raw = '';
+	req.on('data', (chunk) => (raw += chunk));
+	req.on('end', () => {
+		const body = JSON.parse(raw);
+		claudeRequests.push({ headers: req.headers, body });
+		res.setHeader('content-type', 'text/event-stream');
+		res.end(
+			sse([
+				{
+					type: 'message_start',
+					message: {
+						id: 'msg_test',
+						type: 'message',
+						role: 'assistant',
+						model: body.model,
+						content: [],
+						stop_reason: null,
+						stop_sequence: null,
+						usage: { input_tokens: 1, output_tokens: 1 }
+					}
+				},
+				{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+				{
+					type: 'content_block_delta',
+					index: 0,
+					delta: { type: 'text_delta', text: JSON.stringify(judgementFor(body)) }
+				},
+				{ type: 'content_block_stop', index: 0 },
+				{
+					type: 'message_delta',
+					delta: { stop_reason: 'end_turn', stop_sequence: null },
+					usage: { output_tokens: 1 }
+				},
+				{ type: 'message_stop' }
+			])
+		);
+	});
+});
+await new Promise((resolve) => outside.listen(0, '127.0.0.1', resolve));
+const outsideUrl = `http://127.0.0.1:${outside.address().port}`;
+
+// --- The Worker, run locally ------------------------------------------------------------
+
+const state = mkdtempSync(path.join(tmpdir(), 'slack-score-d1-'));
+execFileSync(
+	wrangler,
+	['d1', 'migrations', 'apply', 'slack_scores', '--local', '--persist-to', state],
+	{
+		cwd: serverDir,
+		stdio: 'ignore'
+	}
+);
+const vars = {
+	ANTHROPIC_API_KEY: 'sk-ant-test',
+	ANTHROPIC_BASE_URL: outsideUrl,
+	SLACK_API_URL: outsideUrl,
+	SLACK_BOT_TOKEN: 'xoxb-test',
+	SLACK_SIGNING_SECRET: SIGNING_SECRET,
+	ACCESS_TOKEN
+};
+const wranglerDev = spawn(
+	wrangler,
+	[
+		'dev',
+		'--test-scheduled',
+		'--port',
+		String(WORKER_PORT),
+		'--persist-to',
+		state,
+		...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])
+	],
+	{ cwd: serverDir, stdio: ['ignore', 'pipe', 'pipe'], detached: true }
+);
+await new Promise((resolve, reject) => {
+	const timer = setTimeout(() => reject(new Error('wrangler dev did not start')), 60_000);
+	wranglerDev.stdout.on('data', (chunk) => {
+		if (String(chunk).includes('Ready on')) {
+			clearTimeout(timer);
+			resolve();
+		}
+	});
+	wranglerDev.on('exit', (code) => reject(new Error(`wrangler dev exited with ${code}`)));
 });
 
-let apiRequest = null;
+function slackEvent(event, { secret = SIGNING_SECRET } = {}) {
+	const body = JSON.stringify(
+		event.type === 'url_verification' ? event : { type: 'event_callback', event }
+	);
+	const timestamp = String(Math.floor(Date.now() / 1000));
+	const signature =
+		'v0=' + createHmac('sha256', secret).update(`v0:${timestamp}:${body}`).digest('hex');
+	return fetch(`${worker}/slack/events`, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'x-slack-request-timestamp': timestamp,
+			'x-slack-signature': signature
+		},
+		body
+	});
+}
+
+const api = (pathname, init = {}) =>
+	fetch(worker + pathname, {
+		...init,
+		headers: { authorization: `Bearer ${ACCESS_TOKEN}`, ...init.headers }
+	});
+
+async function runScoring() {
+	await fetch(`${worker}/__scheduled?cron=*+*+*+*+*`);
+}
+
+async function until(check, what) {
+	for (let i = 0; i < 100; i++) {
+		const value = await check();
+		if (value) return value;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	throw new Error(`timed out waiting for ${what}`);
+}
+
+const profile = mkdtempSync(path.join(tmpdir(), 'slack-score-'));
+let context;
 try {
+	// 1. The server only accepts events Slack signed, and scores only with the token.
+	assert.equal((await slackEvent({ type: 'message' }, { secret: 'wrong' })).status, 401);
+	const challenge = await slackEvent({ type: 'url_verification', challenge: 'abc123' });
+	assert.deepEqual(await challenge.json(), { challenge: 'abc123' });
+	assert.equal((await fetch(`${worker}/api/scores`)).status, 401);
+	assert.deepEqual(await (await api('/api/scores')).json(), { people: [] });
+
+	// 2. A conversation arrives, including an edit, a delete and a bot message.
+	for (const [i, [user, text]] of CONVERSATION.entries()) {
+		const response = await slackEvent({ type: 'message', channel: 'C1', user, text, ts: tsOf(i) });
+		assert.equal(response.status, 200);
+	}
+	await slackEvent({ type: 'message', channel: 'C1', user: 'U3', text: 'oops', ts: tsOf(20) });
+	await slackEvent({
+		type: 'message',
+		subtype: 'message_deleted',
+		channel: 'C1',
+		deleted_ts: tsOf(20)
+	});
+	await slackEvent({
+		type: 'message',
+		channel: 'C1',
+		bot_id: 'B1',
+		text: 'deploy bot',
+		ts: tsOf(21)
+	});
+	await slackEvent({
+		type: 'message',
+		subtype: 'message_changed',
+		channel: 'C1',
+		message: { user: 'U2', text: 'yes! see you there', ts: tsOf(9) }
+	});
+
+	// 3. The extension starts with nobody tracked.
+	context = await chromium.launchPersistentContext(profile, {
+		channel: 'chromium',
+		viewport: { width: 1180, height: 760 },
+		deviceScaleFactor: 2,
+		args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`]
+	});
 	await context.route('https://app.slack.com/**', (route) =>
 		route.fulfill({ contentType: 'text/html', body: readFileSync(path.join(here, 'fixture.html')) })
 	);
-	await context.route('https://api.anthropic.com/**', (route) => {
-		apiRequest = { headers: route.request().headers(), body: route.request().postDataJSON() };
-		return route.fulfill({ contentType: 'text/event-stream', body: cannedStream });
-	});
-
-	const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+	const background = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
 	const page = await context.newPage();
 	await page.goto('https://app.slack.com/client/T1/C1');
-
 	const overlay = page.locator('#slack-score-overlay');
-	const pickDana = async () => {
-		await overlay.locator('.launcher, .btn:has-text("Pick someone else")').first().click();
-		// A follow-up message with no sender shown: the author has to be carried forward.
-		await page.getByText('make rotate-pull-secret').hover();
-		await page.getByText('make rotate-pull-secret').click();
-	};
+	const badges = page.locator('[data-score-overlay-badge]');
 
-	// 1. Picking resolves the author and counts their messages.
-	await pickDana();
-	await page.screenshot({ path: path.join(out, '1-confirm.png') });
-	await assert.doesNotReject(overlay.locator('h2', { hasText: 'Dana Reyes' }).waitFor());
-	assert.match(
-		await overlay.locator('.body p').first().innerText(),
-		/5 messages from Dana Reyes, out of 10 on screen in #platform-help/
-	);
-
-	// 2. Without a key, nothing is sent and the panel asks for one.
-	await overlay.getByRole('button', { name: 'Score replies' }).click();
-	await overlay.getByText('API key needed').waitFor();
-	assert.equal(apiRequest, null, 'no API call without a key');
-
-	// 3. With a key, the transcript goes to Claude and the score renders.
-	await worker.evaluate(() => chrome.storage.local.set({ apiKey: 'sk-ant-test' }));
+	await overlay.locator('.launcher').click();
+	await overlay.getByText('Setup needed').waitFor();
+	await background.evaluate((settings) => chrome.storage.local.set(settings), {
+		serverUrl: worker + '/',
+		accessToken: ACCESS_TOKEN
+	});
 	await overlay.getByRole('button', { name: 'Try again' }).click();
-	await overlay.locator('.ring strong').waitFor();
-	assert.equal(await overlay.locator('.ring strong').innerText(), expectedOverall);
+	await overlay.getByText('Nobody is tracked yet').waitFor();
+	assert.equal(await badges.count(), 0);
+
+	// 4. Track Dana by clicking one of her follow-up messages, which shows no name.
+	await overlay.getByRole('button', { name: 'Track someone' }).click();
+	await page.getByText('make rotate-pull-secret').hover();
+	await page.getByText('make rotate-pull-secret').click();
+	await overlay.getByRole('button', { name: 'Track Dana Reyes' }).click();
+	await overlay.getByText('Scoring now').waitFor();
+	assert.equal(await badges.count(), 3, 'a badge beside each of her visible names');
+	assert.deepEqual(await badges.allInnerTexts(), ['…', '…', '…']);
+
+	// 5. The scheduled run scores her and the overlay picks it up.
+	await runScoring();
+	await until(
+		async () => (await (await api('/api/scores')).json()).people[0]?.score,
+		'first score'
+	);
+	await overlay.getByRole('button', { name: 'Close' }).click();
+	await overlay.locator('.launcher').click();
+	await overlay
+		.locator('.row', { hasText: 'Dana Reyes' })
+		.locator('.chip', { hasText: '82' })
+		.waitFor();
+	await overlay.locator('.row').click();
+	assert.equal(await overlay.locator('.ring strong').innerText(), '82');
 	assert.equal(await overlay.locator('.dims li').count(), 4);
 	assert.match(await overlay.locator('.quote').first().innerText(), /make rotate-pull-secret/);
 	assert.match(await overlay.locator('.quote').nth(1).innerText(), /somewhere in the infra repo/);
+	assert.deepEqual(await badges.allInnerTexts(), ['82', '82', '82']);
 
-	assert.ok(apiRequest, 'API was called');
-	assert.equal(apiRequest.headers.authorization, 'Bearer sk-ant-test');
-	assert.equal(apiRequest.body.model, 'claude-opus-5-5');
-	assert.equal(apiRequest.body.stream, true);
-	assert.equal(apiRequest.body.output_config.format.type, 'json_schema');
-	const sent = JSON.parse(apiRequest.body.messages[0].content.split('\n\n').slice(1).join('\n\n'));
-	assert.equal(sent.messages.length, 10);
+	// What Claude was sent: the stored conversation, names resolved, edits applied.
+	assert.equal(claudeRequests.length, 1);
+	const { headers, body } = claudeRequests[0];
+	assert.equal(headers.authorization, 'Bearer sk-ant-test');
+	assert.equal(body.model, 'claude-opus-5-5');
+	assert.equal(body.output_config.format.type, 'json_schema');
+	const sent = JSON.parse(body.messages[0].content.split('\n\n').slice(1).join('\n\n'));
+	assert.equal(sent.target, 'Dana Reyes');
+	assert.equal(sent.messages.length, 10, 'deleted and bot messages are not stored');
 	assert.deepEqual(
 		sent.messages.filter((m) => m.is_target).map((m) => m.id),
 		['m2', 'm3', 'm6', 'm8', 'm9']
 	);
-	await page.screenshot({ path: path.join(out, '2-result.png') });
+	assert.match(sent.messages[5].text, /^Not yet @Tom Okafor\./);
+	assert.match(sent.messages[2].text, /Runbook: https:\/\/wiki\.acme\.test\/registry-rotation$/);
+	assert.equal(sent.messages[9].text, 'yes! see you there');
+	assert.equal(sent.messages[0].author, 'Priya Shah');
 
-	// 4. Escape leaves pick mode and Slack gets its clicks back.
+	// 6. Nothing new means no new spend; a new message means a new score and a trend.
+	await runScoring();
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	assert.equal(claudeRequests.length, 1, 'no re-score without new messages');
+
+	await slackEvent({
+		type: 'message',
+		channel: 'C1',
+		user: 'U1',
+		text: 'Found it: the pin is in infra/helm/ingress/Chart.yaml, line 12.',
+		ts: tsOf(30),
+		thread_ts: tsOf(6)
+	});
+	await runScoring();
+	await until(
+		async () => (await (await api('/api/scores')).json()).people[0].history.length === 2,
+		'second score'
+	);
+	await overlay.getByRole('button', { name: 'Back to everyone' }).click();
 	await overlay.getByRole('button', { name: 'Close' }).click();
 	await overlay.locator('.launcher').click();
-	await page.keyboard.press('Escape');
-	await overlay.locator('.launcher').waitFor();
-	assert.equal(await overlay.locator('.hint').count(), 0);
+	await overlay.locator('.chip', { hasText: '90' }).waitFor();
+	await overlay.locator('.row').click();
+	await overlay.locator('.trend polyline').waitFor();
+	await badges.first().getByText('90').waitFor();
+	const second = JSON.parse(
+		claudeRequests[1].body.messages[0].content.split('\n\n').slice(1).join('\n\n')
+	);
+	assert.equal(second.messages.at(-1).thread, 'm7', 'thread replies point at their parent');
+	await page.screenshot({ path: path.join(out, 'tracking.png') });
 
-	console.log('ok: pick, no-key guard, scoring, and cancel all behave');
+	// 7. Clicking a badge in Slack opens that person; stopping removes the badges.
+	await overlay.getByRole('button', { name: 'Close' }).click();
+	await badges.first().click();
+	await overlay.locator('h2', { hasText: 'Dana Reyes' }).waitFor();
+	await overlay.getByRole('button', { name: 'Stop tracking' }).click();
+	await overlay.getByText('Nobody is tracked yet').waitFor();
+	assert.equal(await badges.count(), 0);
+
+	console.log('ok: collection, scoring, live overlay, badges and untracking all behave');
 } finally {
-	await context.close();
+	await context?.close();
+	process.kill(-wranglerDev.pid);
+	outside.close();
 	rmSync(profile, { recursive: true, force: true });
+	rmSync(state, { recursive: true, force: true });
 }

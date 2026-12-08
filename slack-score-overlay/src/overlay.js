@@ -1,6 +1,6 @@
 // The UI drawn on top of Slack. It lives in a shadow root so Slack's styles and ours
-// cannot touch each other, and it builds every node with textContent so message text
-// from Slack or the API is never parsed as HTML.
+// cannot touch each other, and it builds every node with textContent so names and message
+// text are never parsed as HTML.
 
 const CSS = `
 :host { all: initial; }
@@ -47,39 +47,54 @@ button:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; }
 	background: #1a1d21; border: 1px solid #3a3d42; border-radius: 12px;
 	box-shadow: 0 12px 36px rgba(0,0,0,.5); padding: 16px;
 }
-.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.head h2 { margin: 0; font-size: 15px; font-weight: 700; color: #fff; }
+.head { display: flex; align-items: flex-start; gap: 8px; }
+.head > div { flex: 1; min-width: 0; }
+.head h2 { margin: 0; font-size: 15px; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
 .head p { margin: 2px 0 0; color: #a3a7ad; }
-.close { border: 0; background: none; color: #a3a7ad; font-size: 18px; line-height: 1; padding: 2px 4px; }
-.close:hover { color: #fff; }
+.icon { border: 0; background: none; color: #a3a7ad; font-size: 18px; line-height: 1; padding: 2px 4px; }
+.icon:hover { color: #fff; }
+.live { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4cc38a; margin-right: 6px; }
+.live.off { background: #f0736a; }
 
 .body { margin-top: 14px; }
 .body p { margin: 0 0 10px; }
 .muted { color: #a3a7ad; }
-.actions { display: flex; gap: 8px; margin-top: 14px; }
+.actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 .btn { border: 1px solid #3a3d42; background: #2c2f34; border-radius: 8px; padding: 6px 12px; }
 .btn:hover { background: #3a3d42; }
 .btn.primary { background: #1d6fb8; border-color: #1d6fb8; color: #fff; font-weight: 600; }
 .btn.primary:hover { background: #2380d1; }
+.btn.quiet { border-color: transparent; background: none; color: #a3a7ad; }
+.btn.quiet:hover { color: #fff; background: #2c2f34; }
 
-.spinner {
-	width: 18px; height: 18px; border-radius: 50%; border: 2px solid #3a3d42;
-	border-top-color: #7cc4ff; animation: spin .8s linear infinite; flex: none;
+.board { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.row {
+	width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px;
+	border: 0; border-radius: 8px; background: none; text-align: left;
 }
-.loading { display: flex; align-items: center; gap: 10px; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.row:hover { background: #2c2f34; }
+.rank { width: 16px; color: #8b9096; font-variant-numeric: tabular-nums; }
+.who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: #fff; }
+.chip {
+	min-width: 34px; padding: 1px 8px; border-radius: 999px; text-align: center;
+	font-weight: 700; color: #0b1a26; font-variant-numeric: tabular-nums;
+}
+.chip.none { background: #2c2f34; color: #a3a7ad; font-weight: 400; }
 
 .score { display: flex; align-items: center; gap: 14px; }
 .ring { position: relative; width: 84px; height: 84px; flex: none; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring circle { fill: none; stroke-width: 8; }
 .ring .track { stroke: #2c2f34; }
-.ring .value { stroke-linecap: round; }
+.ring .value { stroke-linecap: round; transition: stroke-dasharray .6s ease, stroke .6s ease; }
 .ring strong {
 	position: absolute; inset: 0; display: grid; place-items: center;
 	font-size: 26px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums;
 }
+.trend { margin-top: 14px; }
+.trend svg { display: block; width: 100%; height: 36px; overflow: visible; }
+.trend polyline { fill: none; stroke: #7cc4ff; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.label { margin: 0 0 4px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: #a3a7ad; font-weight: 400; }
 .dims { margin: 16px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .dim-top { display: flex; justify-content: space-between; font-weight: 600; color: #fff; }
 .dim-top span:last-child { font-variant-numeric: tabular-nums; color: #a3a7ad; font-weight: 400; }
@@ -88,7 +103,6 @@ button:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; }
 .dim-why { color: #a3a7ad; }
 
 .quote { margin: 14px 0 0; }
-.quote h3 { margin: 0 0 4px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: #a3a7ad; }
 .quote blockquote {
 	margin: 0; padding: 6px 10px; border-left: 3px solid #3a3d42; background: #22252a; border-radius: 0 6px 6px 0;
 	display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
@@ -119,9 +133,21 @@ function svg(tag, attrs, ...children) {
 	return el;
 }
 
-const scoreColor = (score) => (score >= 75 ? '#4cc38a' : score >= 50 ? '#f2c14e' : '#f0736a');
-const plural = (n, word, many = word.endsWith('y') ? word.slice(0, -1) + 'ies' : word + 's') =>
-	`${n} ${n === 1 ? word : many}`;
+export const scoreColor = (score) =>
+	score >= 75 ? '#4cc38a' : score >= 50 ? '#f2c14e' : '#f0736a';
+
+/** The number to show for a person, or null while there is nothing to show yet. */
+export const shownScore = (person) => (person.score?.enoughEvidence ? person.score.overall : null);
+
+const plural = (n, word, many = word + 's') => `${n} ${n === 1 ? word : many}`;
+
+function ago(timestamp) {
+	const seconds = Math.max(0, Math.round((Date.now() - timestamp) / 1000));
+	if (seconds < 45) return 'just now';
+	if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
+	if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`;
+	return `${Math.round(seconds / 86400)} d ago`;
+}
 
 function ring(score) {
 	const r = 34;
@@ -146,9 +172,39 @@ function ring(score) {
 	);
 }
 
+function trend(history) {
+	if (history.length < 2) return null;
+	// Scaled to the range the scores actually cover, so small movements are visible.
+	const values = history.map((p) => p.overall);
+	const low = Math.max(0, Math.min(...values) - 5);
+	const high = Math.min(100, Math.max(...values) + 5);
+	const points = values
+		.map((v, i) => `${(i / (values.length - 1)) * 100},${34 - ((v - low) / (high - low)) * 32}`)
+		.join(' ');
+	const first = history[0].overall;
+	const last = history.at(-1).overall;
+	return h(
+		'div',
+		{ class: 'trend' },
+		h('h3', { class: 'label' }, `Last ${history.length} scores`),
+		svg(
+			'svg',
+			{
+				viewBox: '0 0 100 36',
+				preserveAspectRatio: 'none',
+				role: 'img',
+				'aria-label': `Score went from ${first} to ${last} over the last ${history.length} runs`
+			},
+			svg('polyline', { points })
+		)
+	);
+}
+
 /**
- * @param {{onPick: () => void, onCancelPick: () => void, onScore: () => void,
- *   onClose: () => void, onOpenSettings: () => void}} handlers
+ * @param {{onOpen: () => void, onClose: () => void, onPick: () => void,
+ *   onCancelPick: () => void, onSelect: (userId: string) => void, onBack: () => void,
+ *   onTrack: () => void, onUntrack: (userId: string) => void,
+ *   onOpenSettings: () => void}} handlers
  */
 export function createOverlay(handlers) {
 	const host = document.createElement('div');
@@ -162,9 +218,9 @@ export function createOverlay(handlers) {
 		'button',
 		{
 			class: 'launcher',
-			title: "Score someone's replies",
-			'aria-label': "Score someone's replies",
-			onclick: handlers.onPick
+			title: 'Reply scores',
+			'aria-label': 'Reply scores',
+			onclick: handlers.onOpen
 		},
 		svg(
 			'svg',
@@ -192,34 +248,39 @@ export function createOverlay(handlers) {
 	);
 	const highlightLabel = h('span', null);
 	const highlight = h('div', { class: 'highlight' }, highlightLabel);
-	const panel = h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Reply score' });
+	const panel = h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Reply scores' });
 	root.append(launcher);
 
 	const show = (el, visible) => (visible ? root.append(el) : el.remove());
 
-	function renderPanel(title, subtitle, ...body) {
+	function renderPanel({ title, subtitle, back }, ...body) {
+		const scroll = panel.scrollTop;
 		panel.replaceChildren(
 			h(
 				'div',
 				{ class: 'head' },
+				back &&
+					h(
+						'button',
+						{ class: 'icon', 'aria-label': 'Back to everyone', onclick: handlers.onBack },
+						'‹'
+					),
 				h('div', null, h('h2', null, title), subtitle && h('p', null, subtitle)),
-				h('button', { class: 'close', 'aria-label': 'Close', onclick: handlers.onClose }, '×')
+				h('button', { class: 'icon', 'aria-label': 'Close', onclick: handlers.onClose }, '×')
 			),
 			h('div', { class: 'body' }, body)
 		);
 		show(panel, true);
 		show(launcher, false);
+		panel.scrollTop = scroll;
 	}
-
-	const sampleLine = (t) =>
-		`${plural(t.targetCount, 'message')} from ${t.target.name}, out of ${t.messages.length} on screen in ${t.channel}`;
 
 	return {
 		host,
 
 		setPicking(active) {
 			hintText.className = '';
-			hintText.textContent = 'Click a message from the person you want to score';
+			hintText.textContent = 'Click a message from the person you want to track';
 			show(hint, active);
 			if (active) {
 				show(panel, false);
@@ -247,78 +308,117 @@ export function createOverlay(handlers) {
 			show(highlight, true);
 		},
 
-		showConfirm(t) {
+		/** Everyone being tracked, best score first. */
+		showBoard(people, connected) {
+			const ranked = [...people].sort(
+				(a, b) => (shownScore(b) ?? -1) - (shownScore(a) ?? -1) || a.name.localeCompare(b.name)
+			);
 			renderPanel(
-				t.target.name,
-				'Helpfulness of replies',
-				h('p', null, `Ready to score ${sampleLine(t)}.`),
-				h(
-					'p',
-					{ class: 'muted' },
-					'The text of those messages will be sent to the Claude API using your key.',
-					t.truncated && ' Only the most recent messages are included.'
-				),
+				{
+					title: 'Reply scores',
+					subtitle: h(
+						'span',
+						null,
+						h('i', { class: connected ? 'live' : 'live off' }),
+						connected
+							? `Live · ${plural(people.length, 'person', 'people')} tracked`
+							: 'Reconnecting…'
+					)
+				},
+				ranked.length
+					? h(
+							'ol',
+							{ class: 'board' },
+							ranked.map((person, i) => {
+								const score = shownScore(person);
+								return h(
+									'li',
+									null,
+									h(
+										'button',
+										{ class: 'row', onclick: () => handlers.onSelect(person.userId) },
+										h('span', { class: 'rank' }, score == null ? '' : i + 1),
+										h('span', { class: 'who' }, person.name),
+										score == null
+											? h('span', { class: 'chip none' }, person.score ? '–' : '…')
+											: h(
+													'span',
+													{ class: 'chip', style: `background:${scoreColor(score)}` },
+													score
+												)
+									)
+								);
+							})
+						)
+					: h(
+							'p',
+							{ class: 'muted' },
+							'Nobody is tracked yet. Track someone and their replies are scored as they post.'
+						),
 				h(
 					'div',
 					{ class: 'actions' },
-					h('button', { class: 'btn primary', onclick: handlers.onScore }, 'Score replies'),
-					h('button', { class: 'btn', onclick: handlers.onPick }, 'Pick someone else')
-				)
-			);
-			panel.querySelector('.primary').focus();
-		},
-
-		showLoading(t) {
-			renderPanel(
-				t.target.name,
-				'Helpfulness of replies',
-				h(
-					'div',
-					{ class: 'loading', role: 'status' },
-					h('div', { class: 'spinner' }),
-					h('span', null, `Reading ${plural(t.messages.length, 'message')}…`)
+					h('button', { class: 'btn primary', onclick: handlers.onPick }, 'Track someone')
 				)
 			);
 		},
 
-		showResult(t, result) {
+		/** One tracked person in full. */
+		showPerson(person) {
+			const { score } = person;
+			const header = { title: person.name, subtitle: 'Helpfulness of replies', back: true };
+			const collected = `${plural(person.messageCount, 'message')} collected`;
 			const footer = h(
 				'div',
-				{ class: 'foot' },
-				`Claude's read of ${plural(result.responsesScored, 'reply')} visible in ${t.channel}. One window of one conversation, not a measure of the person.`
-			);
-			const actions = h(
-				'div',
 				{ class: 'actions' },
-				h('button', { class: 'btn', onclick: handlers.onScore }, 'Score again'),
-				h('button', { class: 'btn', onclick: handlers.onPick }, 'Pick someone else')
+				h(
+					'button',
+					{ class: 'btn quiet', onclick: () => handlers.onUntrack(person.userId) },
+					'Stop tracking'
+				)
 			);
 
-			if (!result.enoughEvidence) {
+			if (!score) {
 				return renderPanel(
-					t.target.name,
-					'Not enough to score',
-					h('p', null, result.summary || 'There were too few replies on screen to judge.'),
+					header,
 					h(
 						'p',
-						{ class: 'muted' },
-						'Scroll to a stretch of conversation where they answer people, or open one of their threads, then try again.'
+						null,
+						person.messageCount
+							? `Scoring now. The first score appears within a minute or two.`
+							: `Waiting for ${person.name} to post in a channel the collector is in.`
 					),
-					actions
+					h('p', { class: 'muted' }, collected),
+					footer
+				);
+			}
+			if (!score.enoughEvidence) {
+				return renderPanel(
+					header,
+					h('p', null, 'Not enough replies to score yet.'),
+					h('p', { class: 'muted' }, score.summary),
+					h('p', { class: 'muted' }, `${collected} · checked ${ago(score.scoredAt)}`),
+					footer
 				);
 			}
 
 			const quote = (title, text) =>
-				text && h('div', { class: 'quote' }, h('h3', null, title), h('blockquote', null, text));
+				text &&
+				h(
+					'div',
+					{ class: 'quote' },
+					h('h3', { class: 'label' }, title),
+					h('blockquote', null, text)
+				);
 
 			renderPanel(
-				t.target.name,
-				'Helpfulness of replies',
-				h('div', { class: 'score' }, ring(result.overall), h('p', null, result.summary)),
+				header,
+				h('div', { class: 'score' }, ring(score.overall), h('p', null, score.summary)),
+				trend(person.history),
 				h(
 					'ul',
 					{ class: 'dims' },
-					result.dimensions.map((d) =>
+					score.dimensions.map((d) =>
 						h(
 							'li',
 							null,
@@ -333,30 +433,56 @@ export function createOverlay(handlers) {
 						)
 					)
 				),
-				quote('Most helpful reply', result.strongest),
-				result.weakest !== result.strongest && quote('Least helpful reply', result.weakest),
-				actions,
+				quote('Most helpful reply', score.strongest),
+				score.weakest !== score.strongest && quote('Least helpful reply', score.weakest),
+				h(
+					'div',
+					{ class: 'foot' },
+					`Claude's read of ${score.responsesScored} recent ${score.responsesScored === 1 ? 'reply' : 'replies'}, updated ${ago(score.scoredAt)}`,
+					person.pending && ' · new messages being scored',
+					`. ${collected}.`
+				),
 				footer
 			);
 		},
 
-		showError(t, response) {
-			const needsKey = response.code === 'no_key' || response.code === 'bad_key';
+		/** Someone just picked in Slack who is not tracked yet. */
+		showCandidate(sender) {
 			renderPanel(
-				t?.target.name ?? 'Reply score',
-				needsKey ? 'API key needed' : 'Could not score',
+				{ title: sender.name, subtitle: 'Not tracked', back: true },
+				h(
+					'p',
+					null,
+					`Track ${sender.name}? Their replies will be scored continuously, and the score shown next to their name for everyone using this overlay.`
+				),
+				h(
+					'div',
+					{ class: 'actions' },
+					h('button', { class: 'btn primary', onclick: handlers.onTrack }, `Track ${sender.name}`),
+					h('button', { class: 'btn', onclick: handlers.onPick }, 'Pick someone else')
+				)
+			);
+			panel.querySelector('.primary').focus();
+		},
+
+		showError(response) {
+			const needsSettings = response.code === 'not_configured' || response.code === 'unauthorized';
+			renderPanel(
+				{
+					title: 'Reply scores',
+					subtitle: needsSettings ? 'Setup needed' : 'Something went wrong'
+				},
 				h('p', null, response.error),
 				h(
 					'div',
 					{ class: 'actions' },
-					needsKey
-						? h(
-								'button',
-								{ class: 'btn primary', onclick: handlers.onOpenSettings },
-								'Open settings'
-							)
-						: h('button', { class: 'btn primary', onclick: handlers.onScore }, 'Try again'),
-					needsKey && t && h('button', { class: 'btn', onclick: handlers.onScore }, 'Try again')
+					needsSettings &&
+						h(
+							'button',
+							{ class: 'btn primary', onclick: handlers.onOpenSettings },
+							'Open settings'
+						),
+					h('button', { class: 'btn', onclick: handlers.onOpen }, 'Try again')
 				)
 			);
 		},

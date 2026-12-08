@@ -1,11 +1,12 @@
 {
 	"manifest_version": 3,
 	"name": "Slack Score Overlay",
-	"version": "0.1.0",
-	"description": "Pick someone in Slack and get a Claude-judged helpfulness score for their replies.",
+	"version": "0.2.0",
+	"description": "Live helpfulness scores for people in a shared Slack, judged by Claude.",
 	"permissions": ["storage"],
-	"host_permissions": ["https://api.anthropic.com/*"],
-	"background": { "service_worker": "dist/background.js" },
+	"background": {
+		"service_worker": "dist/background.js"
+	},
 	"content_scripts": [
 		{
 			"matches": ["https://app.slack.com/*"],
@@ -13,7 +14,16 @@
 			"run_at": "document_idle"
 		}
 	],
-	"action": { "default_title": "Score someone's Slack replies" },
-	"options_ui": { "page": "options.html", "open_in_tab": true },
-	"icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+	"action": {
+		"default_title": "Show reply scores"
+	},
+	"options_ui": {
+		"page": "options.html",
+		"open_in_tab": true
+	},
+	"icons": {
+		"16": "icons/16.png",
+		"48": "icons/48.png",
+		"128": "icons/128.png"
+	}
 }

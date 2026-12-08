@@ -42,11 +42,6 @@
 				border-radius: 6px;
 				cursor: pointer;
 			}
-			button.plain {
-				color: #1d1c1d;
-				background: #eee;
-				margin-left: 6px;
-			}
 			p {
 				color: #555;
 			}
@@ -60,23 +55,23 @@
 	<body>
 		<h1>Slack Score Overlay</h1>
 		<p>
-			Scoring sends the text of the Slack messages on screen to the Claude API, billed to your own
-			key. The key is stored only in this browser profile and sent only to api.anthropic.com.
+			The overlay shows scores from your score server. Messages are collected and scored there; this
+			extension only reads the results. Both values below stay in this browser profile.
 		</p>
 		<form id="form">
-			<label for="key">Anthropic API key</label>
+			<label for="url">Score server address</label>
 			<input
-				id="key"
-				type="password"
-				autocomplete="off"
+				id="url"
+				type="url"
 				spellcheck="false"
-				placeholder="sk-ant-…"
+				placeholder="https://slack-score-server.example.workers.dev"
 			/>
+			<label for="token">Access token</label>
+			<input id="token" type="password" autocomplete="off" spellcheck="false" />
 			<button type="submit">Save</button>
-			<button type="button" class="plain" id="clear">Remove key</button>
 			<span id="status" role="status"></span>
 		</form>
-		<p>Create a key at console.anthropic.com under API keys.</p>
+		<p>The access token is the ACCESS_TOKEN secret set on the server.</p>
 		<script src="options.js"></script>
 	</body>
 </html>

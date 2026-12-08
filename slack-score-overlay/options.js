@@ -1,28 +1,22 @@
-const input = document.getElementById('key');
+const url = document.getElementById('url');
+const token = document.getElementById('token');
 const status = document.getElementById('status');
 
-function flash(text) {
-	status.textContent = text;
-	setTimeout(() => (status.textContent = ''), 2500);
-}
-
-chrome.storage.local.get('apiKey').then(({ apiKey }) => {
-	if (apiKey) input.placeholder = `Saved (ends in ${apiKey.slice(-4)})`;
+chrome.storage.local.get(['serverUrl', 'accessToken']).then(({ serverUrl, accessToken }) => {
+	url.value = serverUrl ?? '';
+	if (accessToken) token.placeholder = `Saved (ends in ${accessToken.slice(-4)})`;
 });
 
 document.getElementById('form').addEventListener('submit', async (event) => {
 	event.preventDefault();
-	const apiKey = input.value.trim();
-	if (!apiKey) return flash('Paste a key first');
-	await chrome.storage.local.set({ apiKey });
-	input.value = '';
-	input.placeholder = `Saved (ends in ${apiKey.slice(-4)})`;
-	flash('Saved');
-});
-
-document.getElementById('clear').addEventListener('click', async () => {
-	await chrome.storage.local.remove('apiKey');
-	input.value = '';
-	input.placeholder = 'sk-ant-…';
-	flash('Removed');
+	const values = { serverUrl: url.value.trim() };
+	// An empty token field means "keep the one already saved".
+	if (token.value.trim()) values.accessToken = token.value.trim();
+	await chrome.storage.local.set(values);
+	if (values.accessToken) {
+		token.value = '';
+		token.placeholder = `Saved (ends in ${values.accessToken.slice(-4)})`;
+	}
+	status.textContent = 'Saved';
+	setTimeout(() => (status.textContent = ''), 2500);
 });

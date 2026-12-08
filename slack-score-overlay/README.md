@@ -1,38 +1,79 @@
 # Slack Score Overlay
 
-A Chrome extension that draws a small panel over Slack in the browser. Pick a person, and
-Claude reads the messages on screen and scores how helpful that person's replies are, from 0
-to 100.
+Live helpfulness scores for people in a shared Slack. A small server collects messages
+through the Slack API and has Claude score the replies of the people being tracked; a Chrome
+extension shows those scores on top of Slack, as a badge beside each tracked name and a panel
+with the full breakdown.
 
-## Install
+Built for a performance where everyone in the workspace knows the scoring is happening.
+
+```
+Slack ──events──▶ server/ (Cloudflare Worker + D1) ──every minute──▶ Claude
+                        ▲
+                        └──── reads scores every 10 s ──── extension (this folder)
+```
+
+## 1. Deploy the server
 
 ```sh
-cd slack-score-overlay
+cd server
+npm install
+npx wrangler d1 create slack_scores        # paste the database_id into wrangler.jsonc
+npm run db:migrate
+npx wrangler secret put ANTHROPIC_API_KEY   # pays for the scoring
+npx wrangler secret put ACCESS_TOKEN        # any long random string; the extension's password
+npm run deploy                              # prints the Worker's address
+```
+
+## 2. Create the Slack app
+
+1. At api.slack.com/apps choose **Create New App → From a manifest** and paste
+   `server/slack-app-manifest.yml`, with `request_url` set to your Worker's address plus
+   `/slack/events`.
+2. From **Basic Information** copy the Signing Secret, and from **Install App** install it to
+   the workspace and copy the Bot User OAuth Token. Give both to the server:
+   ```sh
+   npx wrangler secret put SLACK_SIGNING_SECRET
+   npx wrangler secret put SLACK_BOT_TOKEN
+   ```
+3. Under **Event Subscriptions**, have Slack re-check the request URL. It only verifies once
+   the signing secret is in place.
+4. In each channel that should count, run `/invite @Reply Scores`.
+
+The app sees only channels it has been invited to, and only messages posted after that. It
+never sees DMs.
+
+## 3. Install the extension
+
+```sh
 npm install
 npm run build
 ```
 
-Then in Chrome open `chrome://extensions`, turn on Developer mode, choose **Load unpacked**
-and select this `slack-score-overlay` folder. Open the extension's settings (right-click its
-toolbar icon, then Options) and paste an Anthropic API key.
+In Chrome open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and
+select this folder. Open the extension's options and enter the Worker's address and the
+`ACCESS_TOKEN`. Everyone who should see the overlay does the same.
 
 It runs on `app.slack.com`, so use Slack in a browser tab; the Slack desktop app cannot load
 extensions.
 
 ## Use
 
-1. In a channel, DM or thread, click the round button at the lower right, or the extension's
-   toolbar icon.
-2. Click any message written by the person you want to score. Esc cancels.
-3. The panel shows how many of their messages it found. Click **Score replies**.
+- Click the round button at the lower right of Slack (or the toolbar icon) for the board of
+  everyone tracked, best score first.
+- **Track someone**, then click any message of theirs. Esc cancels.
+- Click a row, or a badge beside a name in Slack, for that person's breakdown: overall score,
+  trend, four sub-scores with reasons, and their most and least helpful reply.
+- **Stop tracking** removes the person and their score history for everyone.
 
-The panel shows the overall score, four sub-scores with a one-line reason each, a short
-summary, and the most and least helpful reply.
+The tracked list is shared: whoever has the access token can add and remove people.
 
 ## How the score is made
 
-Claude rates four things from 0 to 10, and the overall score is their weighted average
-scaled to 100:
+Once a minute the server looks for tracked people who have posted since their last score.
+For each, it sends Claude their 40 most recent messages together with what was said around
+them in the same channels, and Claude rates four things from 0 to 10. The overall score is
+their weighted average scaled to 100:
 
 | Dimension     | Weight | Question                                         |
 | ------------- | ------ | ------------------------------------------------ |
@@ -41,34 +82,36 @@ scaled to 100:
 | Actionability | 25%    | Can the other person move forward because of it? |
 | Clarity       | 15%    | Is it easy to follow?                            |
 
-Only replies count. The person's own questions, greetings and banter are left out, and with
-fewer than two replies on screen the panel says there is not enough to score instead of
-showing a number. The rubric, weights, prompt and model all live in `src/rubric.js`.
+Only replies count: a person's own questions, greetings and banter are left out, and with
+fewer than two replies the overlay shows no number. The rubric, weights, prompt and model are
+all in `server/src/rubric.js`; the size of the window is at the top of
+`server/src/scoring.js`.
 
-## What it can and cannot see
+Cost is at most one Claude request per tracked person per minute, and none while they are
+quiet.
 
-- It reads only the messages Slack currently has loaded in the view you clicked in, which is
-  roughly what is on screen plus a little either side. Scroll to the stretch of conversation
-  you care about before picking. A thread gives the cleanest read.
-- The text of those messages, including other people's for context, is sent to the Claude
-  API with your key when you click **Score replies**. Nothing is sent before that, and
-  nothing is stored afterwards.
-- The score describes one window of one conversation. It is a quick read, not a measure of a
-  person, and the same messages can come back a few points apart on a second run.
+## What is stored
 
-## If it stops finding messages
+The server's database holds the text of every message in the channels the app is in (not
+only the tracked people's, since the rest is the context replies are judged against), plus
+every score. Nothing is deleted automatically. When the performance is over, remove the Slack
+app from the workspace and delete the Worker and its D1 database.
 
-Slack has no stable markup, and the selectors in `src/slack-dom.js` are the only part that
-depends on it. They are matched against a stand-in page in `test/fixture.html`, not against
-live Slack, so check them there first if the picker stops highlighting messages.
+## If badges stop appearing
+
+Slack has no stable markup, and the selectors in `src/slack-dom.js` are the only part of the
+extension that depends on it. They are matched against a stand-in page in
+`test/fixture.html`, not against live Slack, so check them there first.
 
 ## Test
 
 ```sh
+npm install && (cd server && npm install)
 npx playwright install chromium   # once
 npm test
 ```
 
-The test loads the built extension into Chromium, serves the stand-in page at
-`app.slack.com`, answers the API call with a canned response, and walks through picking,
-scoring and cancelling. It needs no key and makes no network calls.
+The test runs the Worker locally with a real local database, sends it signed Slack events,
+triggers the scheduled scoring, and drives the built extension in Chromium through tracking,
+live updates, badges and untracking. A local stand-in plays the Claude API and Slack's
+`users.info`, so it needs no keys and no network.
