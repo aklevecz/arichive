@@ -262,7 +262,7 @@ try {
 	const overlay = page.locator('#slack-score-overlay');
 	const badges = page.locator('[data-score-overlay-badge]');
 
-	await overlay.locator('.launcher').click();
+	await overlay.getByRole('button', { name: 'Reply scores' }).click();
 	await overlay.getByText('Setup needed').waitFor();
 	await background.evaluate((settings) => chrome.storage.local.set(settings), {
 		serverUrl: worker + '/',
@@ -288,7 +288,7 @@ try {
 		'first score'
 	);
 	await overlay.getByRole('button', { name: 'Close' }).click();
-	await overlay.locator('.launcher').click();
+	await overlay.getByRole('button', { name: 'Reply scores' }).click();
 	await overlay
 		.locator('.row', { hasText: 'Dana Reyes' })
 		.locator('.chip', { hasText: '82' })
@@ -338,7 +338,7 @@ try {
 	);
 	await overlay.getByRole('button', { name: 'Back to everyone' }).click();
 	await overlay.getByRole('button', { name: 'Close' }).click();
-	await overlay.locator('.launcher').click();
+	await overlay.getByRole('button', { name: 'Reply scores' }).click();
 	await overlay.locator('.chip', { hasText: '90' }).waitFor();
 	await overlay.locator('.row').click();
 	await overlay.locator('.trend polyline').waitFor();
@@ -349,15 +349,118 @@ try {
 	assert.equal(second.messages.at(-1).thread, 'm7', 'thread replies point at their parent');
 	await page.screenshot({ path: path.join(out, 'tracking.png') });
 
-	// 7. Clicking a badge in Slack opens that person; stopping removes the badges.
+	// 7. A second person opens Slack in a differently sized window. What one draws on a
+	//    message, the other sees on the same message, while it is being drawn.
+	const page2 = await context.newPage();
+	await page2.setViewportSize({ width: 860, height: 620 });
+	await page2.goto('https://app.slack.com/client/T1/C1');
+	const overlay2 = page2.locator('#slack-score-overlay');
+	const ink = overlay.locator('.ink path');
+	const ink2 = overlay2.locator('.ink path');
+	const target = 'The registry token rotated';
+	// Where an ink path sits relative to the message it should be attached to.
+	const inkOverMessage = (p) =>
+		p.evaluate((text) => {
+			const path = document
+				.querySelector('#slack-score-overlay')
+				.shadowRoot.querySelector('.ink path');
+			const message = [...document.querySelectorAll('[data-qa="message_container"]')].find((el) =>
+				el.textContent.includes(text)
+			);
+			const a = path.getBoundingClientRect();
+			const b = message.getBoundingClientRect();
+			return {
+				left: (a.left - b.left) / b.width,
+				right: (a.right - b.left) / b.width,
+				top: (a.top - b.top) / b.height,
+				bottom: (a.bottom - b.top) / b.height
+			};
+		}, target);
+	const near = (actual, expected) =>
+		assert.ok(Math.abs(actual - expected) < 0.03, `${actual} ≈ ${expected}`);
+
+	await page.bringToFront();
 	await overlay.getByRole('button', { name: 'Close' }).click();
+	await overlay.getByRole('button', { name: 'Draw together' }).click();
+	await overlay.getByText('2 here').waitFor();
+	await overlay.getByRole('button', { name: 'Yellow' }).click();
+
+	const message = await page
+		.locator('[data-qa="message_container"]', { hasText: target })
+		.boundingBox();
+	const at = (fx, fy) => [message.x + fx * message.width, message.y + fy * message.height];
+	await page.mouse.move(...at(0.1, 0.2));
+	await page.mouse.down();
+	await page.mouse.move(...at(0.3, 0.8), { steps: 8 });
+	await page.waitForTimeout(150);
+
+	await page2.bringToFront();
+	await ink2.waitFor(); // still mid-stroke on the first page
+	assert.equal(await ink2.getAttribute('stroke'), '#ffd23f');
+
+	await page.bringToFront();
+	await page.mouse.move(...at(0.6, 0.2), { steps: 8 });
+	await page.mouse.up();
+	await ink.waitFor();
+
+	await page2.bringToFront();
+	await page2.waitForTimeout(300); // let the finished stroke arrive
+	for (const p of [page, page2]) {
+		await p.bringToFront();
+		const where = await inkOverMessage(p);
+		near(where.left, 0.1);
+		near(where.right, 0.6);
+		near(where.top, 0.2);
+		near(where.bottom, 0.8);
+	}
+	await page2.screenshot({ path: path.join(out, 'drawing.png') });
+
+	// Scrolling carries the ink with its message, and a reload brings it back from the server.
+	await page2.bringToFront();
+	await page2.setViewportSize({ width: 860, height: 300 });
+	await page2.locator('#list').evaluate((list) => (list.scrollTop = 60));
+	await page2.waitForTimeout(200);
+	near((await inkOverMessage(page2)).top, 0.2);
+	await page2.reload();
+	await ink2.waitFor();
+	near((await inkOverMessage(page2)).left, 0.1);
+
+	// Only someone holding the access token gets into the room.
+	const closeCode = await new Promise((resolve) => {
+		const intruder = new WebSocket(`ws://127.0.0.1:${WORKER_PORT}/live`);
+		intruder.onopen = () => {
+			intruder.send(JSON.stringify({ t: 'clear' }));
+			intruder.send(JSON.stringify({ t: 'hello', token: 'wrong', name: 'Mallory' }));
+		};
+		intruder.onclose = (event) => resolve(event.code);
+	});
+	assert.equal(closeCode, 1008);
+	await page2.waitForTimeout(300);
+	assert.equal(await ink2.count(), 1, "an outsider's clear is ignored");
+
+	// Undo on one side removes it on the other.
+	await page.bringToFront();
+	await overlay.getByRole('button', { name: 'Undo' }).click();
+	await ink.waitFor({ state: 'detached' });
+	await page2.bringToFront();
+	await ink2.waitFor({ state: 'detached' });
+
+	await page.bringToFront();
+	await overlay.getByRole('button', { name: 'Done' }).click();
+
+	// 8. Clicking a badge in Slack opens that person; stopping removes the badges,
+	//    for the other person too, without waiting for their next poll.
 	await badges.first().click();
 	await overlay.locator('h2', { hasText: 'Dana Reyes' }).waitFor();
 	await overlay.getByRole('button', { name: 'Stop tracking' }).click();
 	await overlay.getByText('Nobody is tracked yet').waitFor();
 	assert.equal(await badges.count(), 0);
+	await page2
+		.locator('[data-score-overlay-badge]')
+		.first()
+		.waitFor({ state: 'detached', timeout: 3000 });
 
-	console.log('ok: collection, scoring, live overlay, badges and untracking all behave');
+	console.log('ok: collection, scoring, live overlay, shared drawing and untracking all behave');
 } finally {
 	await context?.close();
 	process.kill(-wranglerDev.pid);

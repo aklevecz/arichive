@@ -3,14 +3,17 @@
 Live helpfulness scores for people in a shared Slack. A small server collects messages
 through the Slack API and has Claude score the replies of the people being tracked; a Chrome
 extension shows those scores on top of Slack, as a badge beside each tracked name and a panel
-with the full breakdown.
+with the full breakdown. Everyone with the extension sees the same scores, and can draw on
+Slack messages together in real time.
 
 Built for a performance where everyone in the workspace knows the scoring is happening.
 
 ```
 Slack ──events──▶ server/ (Cloudflare Worker + D1) ──every minute──▶ Claude
                         ▲
-                        └──── reads scores every 10 s ──── extension (this folder)
+                        ├── scores, read every 10 s ───────┐
+                        └── live room (WebSocket): ink, ───┴── extension (this folder),
+                            presence, "scores changed"         one per collaborator
 ```
 
 ## 1. Deploy the server
@@ -51,8 +54,9 @@ npm run build
 ```
 
 In Chrome open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and
-select this folder. Open the extension's options and enter the Worker's address and the
-`ACCESS_TOKEN`. Everyone who should see the overlay does the same.
+select this folder. Open the extension's options and enter the Worker's address, the
+`ACCESS_TOKEN`, and your name. Everyone who should see the overlay does the same, with the
+same address and token.
 
 It runs on `app.slack.com`, so use Slack in a browser tab; the Slack desktop app cannot load
 extensions.
@@ -66,7 +70,24 @@ extensions.
   trend, four sub-scores with reasons, and their most and least helpful reply.
 - **Stop tracking** removes the person and their score history for everyone.
 
-The tracked list is shared: whoever has the access token can add and remove people.
+The tracked list is shared: whoever has the access token can add and remove people, and the
+change shows up for everyone else straight away.
+
+## Drawing together
+
+Click the pen button at the lower right, pick a colour, and draw on any message. Everyone
+connected sees the stroke on that same message as it is being drawn, and the toolbar shows
+how many people are here.
+
+- A stroke belongs to the message it starts on. It scrolls with that message and is placed
+  in proportion to it, so it lands in the same spot for someone with a different window
+  size. Start a stroke on a message; elsewhere there is nothing to attach it to.
+- You only see ink on messages Slack is showing you. If a collaborator draws in another
+  channel, it appears when you open that channel.
+- Drawings are saved on the server and come back after a reload. **Undo** removes your own
+  latest stroke; **Clear all** erases everyone's.
+- While the pen is on, clicks go to the drawing instead of Slack. Scrolling still works.
+  **Done** hands the mouse back.
 
 ## How the score is made
 
@@ -94,7 +115,7 @@ quiet.
 
 The server's database holds the text of every message in the channels the app is in (not
 only the tracked people's, since the rest is the context replies are judged against), plus
-every score. Nothing is deleted automatically. When the performance is over, remove the Slack
+every score and every drawing. Nothing is deleted automatically. When the performance is over, remove the Slack
 app from the workspace and delete the Worker and its D1 database.
 
 ## If badges stop appearing
@@ -113,5 +134,5 @@ npm test
 
 The test runs the Worker locally with a real local database, sends it signed Slack events,
 triggers the scheduled scoring, and drives the built extension in Chromium through tracking,
-live updates, badges and untracking. A local stand-in plays the Claude API and Slack's
+live updates, badges, two windows drawing together, and untracking. A local stand-in plays the Claude API and Slack's
 `users.info`, so it needs no keys and no network.

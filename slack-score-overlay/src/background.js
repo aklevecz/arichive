@@ -55,6 +55,81 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 	}
 });
 
+// The live connection to the shared room, one WebSocket per Slack tab, relayed over a port.
+// It lives here for the same reason as the fetches: the token stays out of Slack's page.
+const KEEP_ALIVE_MS = 20_000; // also keeps Chrome from suspending this worker mid-session
+
+chrome.runtime.onConnect.addListener((port) => {
+	if (port.name !== 'live') return;
+	let socket = null;
+	let gone = false;
+	let retryMs = 1000;
+	let retryTimer = null;
+
+	const tell = (message) => {
+		try {
+			port.postMessage(message);
+		} catch {
+			// The tab went away between the socket event and now.
+		}
+	};
+
+	async function open() {
+		clearTimeout(retryTimer);
+		const { serverUrl, accessToken, displayName } = await chrome.storage.local.get([
+			'serverUrl',
+			'accessToken',
+			'displayName'
+		]);
+		if (gone || !serverUrl || !accessToken) return;
+
+		const ws = new WebSocket(serverUrl.replace(/^http/, 'ws').replace(/\/+$/, '') + '/live');
+		socket = ws;
+		ws.onopen = () => {
+			ws.send(JSON.stringify({ t: 'hello', token: accessToken, name: displayName || 'Someone' }));
+		};
+		ws.onmessage = (event) => {
+			if (event.data === 'pong') return;
+			retryMs = 1000;
+			tell(JSON.parse(event.data));
+		};
+		ws.onclose = () => {
+			if (socket !== ws) return; // replaced by a newer connection
+			socket = null;
+			tell({ t: 'offline' });
+			if (!gone) retryTimer = setTimeout(open, retryMs);
+			retryMs = Math.min(retryMs * 2, 15_000);
+		};
+	}
+
+	const keepAlive = setInterval(() => {
+		if (socket?.readyState === WebSocket.OPEN) socket.send('ping');
+	}, KEEP_ALIVE_MS);
+
+	// New settings mean a new connection.
+	const onSettings = () => {
+		const old = socket;
+		socket = null;
+		old?.close();
+		tell({ t: 'offline' });
+		open();
+	};
+	chrome.storage.onChanged.addListener(onSettings);
+
+	port.onMessage.addListener((message) => {
+		if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+	});
+	port.onDisconnect.addListener(() => {
+		gone = true;
+		clearInterval(keepAlive);
+		clearTimeout(retryTimer);
+		chrome.storage.onChanged.removeListener(onSettings);
+		socket?.close();
+	});
+
+	open();
+});
+
 // Toolbar button: open the score panel in the current Slack tab, or settings anywhere else.
 chrome.action.onClicked.addListener(async (tab) => {
 	try {

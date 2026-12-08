@@ -4,8 +4,12 @@
 const SEL = {
 	message: '[data-qa="message_container"], .c-message_kit__background',
 	sender: '[data-qa="message_sender_name"], [data-message-sender], .c-message__sender_button',
-	list: '[data-qa="slack_kit_list"], .c-virtual_list__scroll_container, [role="list"]'
+	list: '[data-qa="slack_kit_list"], .c-virtual_list__scroll_container, [role="list"]',
+	item: '[data-qa="virtual-list-item"], .c-virtual_list__item'
 };
+
+// Slack's id for a message: its timestamp, to the microsecond.
+const TS = /^\d{10}\.\d{6}$/;
 
 /** The outermost message element containing `node`, or null. */
 export function messageFromNode(node) {
@@ -45,6 +49,36 @@ export function senderOf(messageEl) {
 	for (const el of list.querySelectorAll(SEL.message)) {
 		sender = readSender(el.querySelector(SEL.sender)) ?? sender;
 		if (el === messageEl) return sender;
+	}
+	return null;
+}
+
+/** Every message currently rendered. */
+export function messageElements() {
+	return [...document.querySelectorAll(SEL.message)].filter(
+		(el) => !el.parentElement?.closest(SEL.message)
+	);
+}
+
+/**
+ * Slack's id for a message, the same for everyone looking at it, or null when the markup
+ * does not carry one. Shared drawings are attached to this.
+ */
+export function messageKey(messageEl) {
+	const candidates = [
+		messageEl.closest(SEL.item)?.getAttribute('data-item-key'),
+		messageEl.querySelector('[data-ts]')?.getAttribute('data-ts')
+	];
+	return candidates.find((value) => TS.test(value ?? '')) ?? null;
+}
+
+/** The nearest ancestor that scrolls vertically, or null. */
+export function scrollBoxOf(el) {
+	for (let node = el?.parentElement; node; node = node.parentElement) {
+		const { overflowY } = getComputedStyle(node);
+		if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
+			return node;
+		}
 	}
 	return null;
 }

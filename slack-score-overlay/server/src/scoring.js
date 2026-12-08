@@ -7,6 +7,7 @@ import {
 	buildUserMessage,
 	normalizeResult
 } from './rubric.js';
+import { announceScores } from './room.js';
 import { readableText, resolveNames } from './slack.js';
 
 // The window a score is based on: the person's newest messages, plus what was said around
@@ -147,6 +148,7 @@ async function scorePerson(env, person) {
 						JSON.stringify(result)
 					)
 					.run();
+				await announceScores(env);
 			}
 			// A declined or unfinished assessment also counts as covered: the same messages
 			// would get the same outcome, so wait for new ones before trying again.

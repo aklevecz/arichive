@@ -13,13 +13,18 @@ const CSS = `
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; }
 
+.dock {
+	position: absolute; right: 18px; bottom: 96px;
+	display: flex; flex-direction: column; gap: 10px;
+}
 .launcher {
-	pointer-events: auto; position: absolute; right: 18px; bottom: 96px;
+	pointer-events: auto;
 	width: 40px; height: 40px; border-radius: 50%; border: 1px solid #3a3d42;
 	background: #1a1d21; display: grid; place-items: center;
 	box-shadow: 0 4px 14px rgba(0,0,0,.35); transition: transform .12s ease;
 }
 .launcher:hover { transform: scale(1.06); }
+.launcher[aria-pressed='true'] { border-color: #7cc4ff; background: #22303c; }
 .launcher svg { width: 20px; height: 20px; }
 
 .hint {
@@ -107,12 +112,28 @@ button:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; }
 	margin: 0; padding: 6px 10px; border-left: 3px solid #3a3d42; background: #22252a; border-radius: 0 6px 6px 0;
 	display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ink path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.capture { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; touch-action: none; }
+.tools {
+	pointer-events: auto; position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+	display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px;
+	background: #1a1d21; border: 1px solid #3a3d42; border-radius: 999px;
+	box-shadow: 0 6px 20px rgba(0,0,0,.4); white-space: nowrap;
+}
+.tools button { border: 0; background: #2c2f34; border-radius: 999px; padding: 3px 10px; }
+.tools button:hover { background: #3a3d42; }
+.tools .swatch { width: 20px; height: 20px; padding: 0; border: 2px solid transparent; }
+.tools .swatch[aria-pressed='true'] { border-color: #fff; }
+.tools .sep { width: 1px; height: 18px; background: #3a3d42; }
+.tools .here { color: #a3a7ad; }
+.tools .warn { color: #ffb86b; }
 .foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid #2c2f34; color: #8b9096; font-size: 12px; }
 `;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function h(tag, attrs, ...children) {
+export function h(tag, attrs, ...children) {
 	const el = document.createElement(tag);
 	for (const [key, value] of Object.entries(attrs ?? {})) {
 		if (key === 'class') el.className = value;
@@ -126,7 +147,7 @@ function h(tag, attrs, ...children) {
 	return el;
 }
 
-function svg(tag, attrs, ...children) {
+export function svg(tag, attrs, ...children) {
 	const el = document.createElementNS(SVG_NS, tag);
 	for (const [key, value] of Object.entries(attrs ?? {})) el.setAttribute(key, value);
 	el.append(...children);
@@ -211,7 +232,12 @@ export function createOverlay(handlers) {
 	host.id = 'slack-score-overlay';
 	const shadow = host.attachShadow({ mode: 'open' });
 	const root = h('div', { class: 'root' });
-	shadow.append(h('style', null, CSS), root);
+	// A constructed stylesheet is not subject to Slack's content security policy, which an
+	// inline <style> element could be.
+	const sheet = new CSSStyleSheet();
+	sheet.replaceSync(CSS);
+	shadow.adoptedStyleSheets = [sheet];
+	shadow.append(root);
 	document.documentElement.append(host);
 
 	const launcher = h(
@@ -249,7 +275,9 @@ export function createOverlay(handlers) {
 	const highlightLabel = h('span', null);
 	const highlight = h('div', { class: 'highlight' }, highlightLabel);
 	const panel = h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Reply scores' });
-	root.append(launcher);
+	// The round buttons at the lower right; the drawing tool adds its own here.
+	const dock = h('div', { class: 'dock' }, launcher);
+	root.append(dock);
 
 	const show = (el, visible) => (visible ? root.append(el) : el.remove());
 
@@ -271,12 +299,14 @@ export function createOverlay(handlers) {
 			h('div', { class: 'body' }, body)
 		);
 		show(panel, true);
-		show(launcher, false);
+		show(dock, false);
 		panel.scrollTop = scroll;
 	}
 
 	return {
 		host,
+		root,
+		dock,
 
 		setPicking(active) {
 			hintText.className = '';
@@ -284,10 +314,10 @@ export function createOverlay(handlers) {
 			show(hint, active);
 			if (active) {
 				show(panel, false);
-				show(launcher, false);
+				show(dock, false);
 			} else {
 				show(highlight, false);
-				if (!panel.isConnected) show(launcher, true);
+				if (!panel.isConnected) show(dock, true);
 			}
 		},
 
@@ -489,7 +519,7 @@ export function createOverlay(handlers) {
 
 		closePanel() {
 			show(panel, false);
-			show(launcher, true);
+			show(dock, true);
 		}
 	};
 }

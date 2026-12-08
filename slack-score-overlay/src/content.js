@@ -1,3 +1,4 @@
+import { createDrawing } from './draw.js';
 import { createOverlay, scoreColor, shownScore } from './overlay.js';
 import { messageFromNode, readSender, senderElements, senderOf } from './slack-dom.js';
 
@@ -173,6 +174,7 @@ new MutationObserver(() => {
 const insideOverlay = (event) => event.composedPath().includes(ui.host);
 
 function startPicking() {
+	drawing.stop();
 	picking = true;
 	hovered = null;
 	ui.setPicking(true);
@@ -255,6 +257,43 @@ window.addEventListener(
 	},
 	true
 );
+
+// --- The shared room: drawing, and word that scores changed -----------------------------
+
+let livePort = null;
+
+const drawing = createDrawing({
+	host: ui.host,
+	root: ui.root,
+	dock: ui.dock,
+	send(message) {
+		try {
+			livePort?.postMessage(message);
+		} catch {
+			// The port closed under us; the disconnect handler reconnects.
+		}
+	}
+});
+
+function connectLive() {
+	try {
+		livePort = chrome.runtime.connect({ name: 'live' });
+	} catch {
+		return; // the extension was reloaded; this tab needs a reload too
+	}
+	livePort.onMessage.addListener((message) => {
+		if (message.t === 'scores') refresh();
+		else if (message.t === 'offline') drawing.setOnline(false);
+		else drawing.receive(message);
+	});
+	// Chrome may suspend the extension's worker; reconnecting wakes it.
+	livePort.onDisconnect.addListener(() => {
+		livePort = null;
+		drawing.setOnline(false);
+		setTimeout(connectLive, 2000);
+	});
+}
+connectLive();
 
 // --- Staying current --------------------------------------------------------------------
 

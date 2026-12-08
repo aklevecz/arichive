@@ -1,3 +1,4 @@
+import { Room, announceScores, connectToRoom, sameString } from './room.js';
 import { scoreDue } from './scoring.js';
 import { storeMessageEvent, verifySlackSignature } from './slack.js';
 
@@ -17,13 +18,6 @@ const json = (body, status = 200) =>
 		status,
 		headers: { 'content-type': 'application/json', ...CORS }
 	});
-
-function sameString(a, b) {
-	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-	return diff === 0;
-}
 
 async function slackEvents(request, env) {
 	const rawBody = await request.text();
@@ -88,6 +82,7 @@ async function track(request, env) {
 	)
 		.bind(userId, name.slice(0, 80), Date.now())
 		.run();
+	await announceScores(env);
 	return listScores(env);
 }
 
@@ -96,8 +91,11 @@ async function untrack(userId, env) {
 		env.DB.prepare('DELETE FROM tracked WHERE user_id = ?').bind(userId),
 		env.DB.prepare('DELETE FROM scores WHERE user_id = ?').bind(userId)
 	]);
+	await announceScores(env);
 	return listScores(env);
 }
+
+export { Room };
 
 export default {
 	async fetch(request, env) {
@@ -106,6 +104,10 @@ export default {
 		if (pathname === '/slack/events' && request.method === 'POST') {
 			return slackEvents(request, env);
 		}
+
+		// The live connection authenticates in its first message, since a browser cannot
+		// attach a header to a WebSocket.
+		if (pathname === '/live') return connectToRoom(env, request);
 
 		if (pathname.startsWith('/api/')) {
 			if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
