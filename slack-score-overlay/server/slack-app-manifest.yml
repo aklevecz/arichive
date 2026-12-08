@@ -1,0 +1,24 @@
+# Paste into https://api.slack.com/apps → Create New App → From a manifest,
+# after replacing the request_url with your deployed Worker's address.
+display_information:
+  name: Reply Scores
+  description: Collects messages in the channels it is added to so replies can be scored.
+features:
+  bot_user:
+    display_name: Reply Scores
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - channels:history # read messages in public channels it is in
+      - groups:history # read messages in private channels it is in
+      - users:read # look up display names
+settings:
+  event_subscriptions:
+    request_url: https://slack-score-server.YOUR-SUBDOMAIN.workers.dev/slack/events
+    bot_events:
+      - message.channels
+      - message.groups
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

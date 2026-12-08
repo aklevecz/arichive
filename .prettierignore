@@ -2,3 +2,8 @@
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+
+# Slack Score Overlay build and test output
+slack-score-overlay/dist
+slack-score-overlay/test/out
+.wrangler

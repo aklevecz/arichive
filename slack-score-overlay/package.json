@@ -1,0 +1,14 @@
+{
+	"name": "slack-score-overlay",
+	"version": "0.2.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node build.mjs",
+		"test": "node build.mjs && node test/run.mjs"
+	},
+	"devDependencies": {
+		"esbuild": "^0.25.0",
+		"playwright": "1.63.0"
+	}
+}

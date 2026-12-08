@@ -1,0 +1,132 @@
+<!doctype html>
+<!-- A stand-in for app.slack.com that reuses Slack's message markup: data-qa hooks,
+     sender buttons, and follow-up messages that omit the sender. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>platform-help (Channel) - Acme - Slack</title>
+		<style>
+			body {
+				margin: 0;
+				font:
+					15px/1.45 Lato,
+					'Helvetica Neue',
+					sans-serif;
+				color: #1d1c1d;
+				display: flex;
+				height: 100vh;
+			}
+			nav {
+				width: 220px;
+				background: #3f0e40;
+				color: #cfc3cf;
+				padding: 16px;
+			}
+			main {
+				flex: 1;
+				display: flex;
+				flex-direction: column;
+			}
+			header {
+				padding: 12px 20px;
+				border-bottom: 1px solid #ddd;
+				font-weight: 900;
+			}
+			[role='list'] {
+				flex: 1;
+				overflow: auto;
+				padding: 8px 0;
+			}
+			[data-qa='message_container'] {
+				padding: 4px 20px 4px 72px;
+				position: relative;
+			}
+			[data-qa='message_container']:hover {
+				background: #f8f8f8;
+			}
+			[data-qa='message_sender_name'] {
+				font: inherit;
+				font-weight: 900;
+				border: 0;
+				background: none;
+				padding: 0;
+			}
+			.c-timestamp {
+				color: #616061;
+				font-size: 12px;
+				margin-left: 6px;
+				text-decoration: none;
+			}
+			.avatar {
+				position: absolute;
+				left: 20px;
+				top: 8px;
+				width: 36px;
+				height: 36px;
+				border-radius: 6px;
+				background: #c9d6df;
+			}
+		</style>
+	</head>
+	<body>
+		<nav>Acme</nav>
+		<main>
+			<header><span data-qa="channel_name">#platform-help</span></header>
+			<div role="list" data-qa="slack_kit_list" id="list"></div>
+		</main>
+		<script>
+			const people = { U1: 'Dana Reyes', U2: 'Priya Shah', U3: 'Tom Okafor' };
+			const rows = [
+				[
+					'U2',
+					'Staging deploys are failing with "image pull backoff" since this morning. Anyone know what changed?'
+				],
+				['U1', 'The registry token rotated at 9am. Staging still has the old pull secret.'],
+				[
+					'U1',
+					'Run `make rotate-pull-secret ENV=staging` and redeploy. Takes about two minutes. Runbook: https://wiki.acme.test/registry-rotation'
+				],
+				['U2', 'That fixed it, thank you!'],
+				['U3', 'Is it safe to bump the node pool to 1.31 this week?'],
+				[
+					'U1',
+					'Not yet. The ingress controller we pin breaks on 1.31, the fix lands in 4.12. I would wait for that, should be next Tuesday.'
+				],
+				['U3', 'ok. where do I see which version we pin?'],
+				['U1', 'somewhere in the infra repo I think'],
+				['U1', 'anyone up for lunch at 12:30?'],
+				['U2', 'yes!']
+			];
+			const list = document.getElementById('list');
+			let previous = null;
+			rows.forEach(([user, text], i) => {
+				const ts = (1765180800 + i * 90).toFixed(6);
+				const item = document.createElement('div');
+				item.setAttribute('data-qa', 'virtual-list-item');
+				item.setAttribute('data-item-key', ts);
+				const message = document.createElement('div');
+				message.setAttribute('data-qa', 'message_container');
+				message.className = 'c-message_kit__background';
+				if (user !== previous) {
+					message.innerHTML =
+						'<div class="avatar"></div><button data-qa="message_sender_name" data-message-sender="' +
+						user +
+						'">' +
+						people[user] +
+						'</button><a class="c-timestamp" data-ts="' +
+						ts +
+						'">9:0' +
+						i +
+						' AM</a>';
+				}
+				const body = document.createElement('div');
+				body.setAttribute('data-qa', 'message-text');
+				body.textContent = text;
+				message.append(body);
+				item.append(message);
+				list.append(item);
+				previous = user;
+			});
+		</script>
+	</body>
+</html>

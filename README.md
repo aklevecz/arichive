@@ -22,6 +22,7 @@ npm run dev
 - `src/lib/projectToImages.json` is generated — run `node collectProjectImgs.cjs` after adding/removing images under `static/projects/`.
 - The contact endpoint (`/contact`) reads `CONTACT_KEY`, `CONTACT_EMAIL`, `CONTACT_PHONE` from the environment; set these as Cloudflare environment variables in production.
 - `research-tool/` is a separate SvelteKit app (knowledge-base tool) with its own deploy config.
+- `slack-score-overlay/` is a separate project: a Chrome extension plus a Cloudflare Worker (`server/`) that show live, Claude-judged helpfulness scores for people in a shared Slack; see its README.
 
 ## TODO
 
