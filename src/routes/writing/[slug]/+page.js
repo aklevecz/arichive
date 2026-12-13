@@ -1,4 +1,4 @@
-import { dev } from '$app/environment';
+import { dev } from '$app/env';
 import { error } from '@sveltejs/kit';
 
 const modules = import.meta.glob('/src/lib/content/**/*.md');

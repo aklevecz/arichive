@@ -1,4 +1,5 @@
 <script>
+	/** @type {{ email?: string, phone?: string } | null} */
 	let contactInfo = $state(null);
 	let loading = $state(false);
 
@@ -14,7 +15,7 @@
 		loading = false;
 	}
 
-	import Seo from '$lib/components/seo.svelte';
+	import Seo from '#lib/components/seo.svelte';
 </script>
 
 <Seo title="AI - Ariel Klevecz" description="AI solutions by Ariel Klevecz" />

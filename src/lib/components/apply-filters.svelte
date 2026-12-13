@@ -1,6 +1,6 @@
 <script>
-	import filter from '$lib/stores/filter.svelte';
-	import projects from '$lib/stores/projects.svelte';
+	import filter from '#lib/stores/filter.svelte.js';
+	import projects from '#lib/stores/projects.svelte.js';
 
 	let showFilters = $state(false);
 </script>

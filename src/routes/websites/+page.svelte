@@ -1,8 +1,8 @@
 <script>
-	import Seo from '$lib/components/seo.svelte';
-	import { featuredSites, moreSites, displayUrl } from '$lib/websites';
+	import Seo from '#lib/components/seo.svelte';
+	import { featuredSites, moreSites, displayUrl } from '#lib/websites.js';
 
-	const pad = (n) => String(n).padStart(2, '0');
+	const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
 </script>
 
 <Seo

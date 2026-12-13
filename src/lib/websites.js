@@ -178,7 +178,10 @@ export const moreSites = [
 	}
 ];
 
-/** Hostname + path without protocol or trailing slash, for display. */
+/**
+ * Hostname + path without protocol or trailing slash, for display.
+ * @param {string} url
+ */
 export function displayUrl(url) {
 	return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 }

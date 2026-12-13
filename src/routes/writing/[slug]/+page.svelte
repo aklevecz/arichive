@@ -1,5 +1,5 @@
 <script>
-	import Seo from '$lib/components/seo.svelte';
+	import Seo from '#lib/components/seo.svelte';
 
 	const { data } = $props();
 

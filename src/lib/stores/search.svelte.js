@@ -2,8 +2,10 @@ import Fuse from 'fuse.js';
 import projects from './projects.svelte';
 import filter from './filter.svelte';
 
+/** @typedef {import('../types.js').ProjectData} ProjectData */
+
 function createSearchStore() {
-	/** @type {{query: string, results:import('fuse.js').FuseResult<Project>[], resultsIds:string[]}} */
+	/** @type {{query: string, results:import('fuse.js').FuseResult<ProjectData>[], resultsIds:string[]}} */
 	const search = $state({ query: '', results: [], resultsIds: [] });
 
 	return {

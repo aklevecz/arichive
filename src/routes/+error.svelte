@@ -1,14 +1,14 @@
 <script>
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 </script>
 
 <svelte:head>
-	<title>{$page.status} - Ariel Klevecz</title>
+	<title>{page.status} - Ariel Klevecz</title>
 </svelte:head>
 
 <div class="error-page">
-	<h1>{$page.status}</h1>
-	<p>{$page.status === 404 ? "This page doesn't exist." : $page.error?.message || 'Something went wrong.'}</p>
+	<h1>{page.status}</h1>
+	<p>{page.status === 404 ? "This page doesn't exist." : page.error?.message || 'Something went wrong.'}</p>
 	<a href="/">Back home</a>
 </div>
 

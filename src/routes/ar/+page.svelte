@@ -1,7 +1,7 @@
 <script>
 	import { onMount } from 'svelte';
 
-	import Seo from '$lib/components/seo.svelte';
+	import Seo from '#lib/components/seo.svelte';
 
 	const posters = [
 		// — Bao's Dreams (bao2.baos.haus) —

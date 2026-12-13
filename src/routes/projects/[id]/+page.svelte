@@ -1,6 +1,6 @@
 <script>
-	import projectToImages from '$lib/projectToImages.json';
-	import Seo from '$lib/components/seo.svelte';
+	import projectToImages from '#lib/projectToImages.json';
+	import Seo from '#lib/components/seo.svelte';
 	import { onMount } from 'svelte';
 	import { fade } from 'svelte/transition';
 	/** @type {{data:import('./$types').LayoutData}} */
@@ -63,12 +63,14 @@
 
 	let videoUrls = $state(project?.videoUrls);
 	let currentVideoUrl = $state(project?.videoUrls ? project.videoUrls[0] : null);
+	/** @type {HTMLVideoElement | null} */
 	let featuredVideoElement = $state(null);
 	onMount(() => {
 		if (featuredVideoElement) {
 			featuredVideoElement.addEventListener('ended', () => {
-				const currentIndex = videoUrls.indexOf(currentVideoUrl);
-				currentVideoUrl = videoUrls[(currentIndex + 1) % videoUrls.length];
+				const urls = videoUrls ?? [];
+				const currentIndex = urls.indexOf(currentVideoUrl ?? '');
+				currentVideoUrl = urls[(currentIndex + 1) % urls.length];
 			});
 		}
 		// currentVideoUrlInterval = setInterval(() => {
@@ -127,7 +129,7 @@
 				alt="{project?.name} featured image"
 			/>
 		{/if}
-		{#if project?.url?.length > 0 && !project?.hasGallery}
+		{#if project?.url?.length && !project?.hasGallery}
 			<!-- style="position:absolute;z-index:0;left:250px;top:200px;"><img alt="smiler" style="width:300px;height:300px;" -->
 			<div class="website-iframe-container">
 				<iframe
@@ -144,7 +146,7 @@
 	</div>
 	<div class="info-container">
 		{@render headline({ device: 'desktop' })}
-		{#if project?.url?.length > 0}<div style="margin:1rem 0rem; display:block;">
+		{#if project?.url?.length}<div style="margin:1rem 0rem; display:block;">
 				<a class="visit-site" href={project?.url[0]} target="_blank" rel="noopener noreferrer"
 					>visit site</a
 				>

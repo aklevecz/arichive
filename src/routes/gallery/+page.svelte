@@ -1,6 +1,6 @@
 <script>
-	import projectToImages from '$lib/projectToImages.json';
-	import Seo from '$lib/components/seo.svelte';
+	import projectToImages from '#lib/projectToImages.json';
+	import Seo from '#lib/components/seo.svelte';
 
 	/** @param {string} id */
 	const humanize = (id) =>
@@ -20,8 +20,10 @@
 			title: humanize(projectId)
 		}));
 
+	/** @type {(typeof images)[number] | null} */
 	let selectedImage = $state(null);
 
+	/** @param {(typeof images)[number]} image */
 	function openModal(image) {
 		selectedImage = image;
 	}

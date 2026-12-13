@@ -1,7 +1,7 @@
 <script>
 	import '../app.css';
 	import '../stack.css';
-	import ModeToggle from '$lib/components/mode-toggle.svelte';
+	import ModeToggle from '#lib/components/mode-toggle.svelte';
 
 	const { children } = $props();
 </script>

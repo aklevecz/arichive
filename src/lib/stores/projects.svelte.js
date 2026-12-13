@@ -21,6 +21,8 @@ import search from './search.svelte';
  * VISION PRO
  */
 
+/** @typedef {import('../types.js').ProjectData} ProjectData */
+
 /** @type {ProjectData[]} projectsData */
 export const projectsData = [
 	{
@@ -397,14 +399,14 @@ const createProjectsStore = () => {
 		get state() {
 			return projects;
 		},
-		/** @param {Project} project */
+		/** @param {ProjectData} project */
 		searchFilter(project) {
 			if (search.state.resultsIds.length === 0) {
 				return true;
 			}
 			return search.state.resultsIds.includes(project.id);
 		},
-		/** @param {Project} project */
+		/** @param {ProjectData} project */
 		categoryFilter(project) {
 			if (filter.state.categories.length === 0) {
 				return true;

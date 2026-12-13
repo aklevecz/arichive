@@ -1,5 +1,5 @@
 <script>
-	import projectToImages from '$lib/projectToImages.json';
+	import projectToImages from '#lib/projectToImages.json';
 	/** @type {{data:import('./$types').PageData, children:any}} */
 	let { data, children } = $props();
 	const { project } = data;

@@ -1,4 +1,4 @@
-import { projectsData } from '$lib/stores/projects.svelte';
+import { projectsData } from '#lib/stores/projects.svelte.js';
 import { error } from '@sveltejs/kit';
 
 /** @type {import('./$types').EntryGenerator} */

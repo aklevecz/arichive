@@ -1,4 +1,4 @@
-import projectToImages from '$lib/projectToImages.json';
+import projectToImages from '#lib/projectToImages.json';
 
 const SITE = 'https://klevecz.net';
 

@@ -1,5 +1,5 @@
 <script>
-	import Seo from '$lib/components/seo.svelte';
+	import Seo from '#lib/components/seo.svelte';
 
 	const burgers = [
 		'burger_bite_underneath',
@@ -14,17 +14,20 @@
 		'burger_hatching_seeds'
 	];
 
+	/** @param {string} name */
 	function label(name) {
 		return name.replace('burger_', '').replaceAll('_', ' ');
 	}
 
 	let openIndex = $state(-1);
+	/** @type {HTMLVideoElement | null} */
 	let videoEl = $state(null);
 	let progress = $state(0);
 
 	const open = $derived(openIndex >= 0);
 	const current = $derived(open ? burgers[openIndex] : null);
 
+	/** @param {number} i */
 	function show(i) {
 		progress = 0;
 		openIndex = i;
@@ -35,6 +38,7 @@
 		progress = 0;
 	}
 
+	/** @param {number} delta */
 	function step(delta) {
 		progress = 0;
 		openIndex = (openIndex + delta + burgers.length) % burgers.length;
@@ -45,6 +49,7 @@
 		progress = videoEl.currentTime / videoEl.duration;
 	}
 
+	/** @param {KeyboardEvent} e */
 	function onKey(e) {
 		if (!open) return;
 		if (e.key === 'Escape') close();
@@ -218,7 +223,7 @@
 		class="lightbox"
 		role="dialog"
 		aria-modal="true"
-		aria-label={label(current)}
+		aria-label={label(current ?? '')}
 		tabindex="-1"
 	>
 		<button class="scrim" onclick={close} aria-label="Close"></button>
@@ -242,7 +247,7 @@
 			</div>
 
 			<div class="stage-meta">
-				<span class="stage-name">{label(current)}</span>
+				<span class="stage-name">{label(current ?? '')}</span>
 				<span class="stage-pct">{Math.round(progress * 100)}% resolved</span>
 			</div>
 		</div>

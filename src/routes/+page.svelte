@@ -1,16 +1,18 @@
 <script>
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
-	import filter from '$lib/stores/filter.svelte';
-	import Seo from '$lib/components/seo.svelte';
+	import filter from '#lib/stores/filter.svelte.js';
+	import Seo from '#lib/components/seo.svelte';
 
+	/** @type {HTMLDivElement | undefined} */
 	let container;
 
 	const meImg = 'https://eggs.yaytso.art/tokens/egg-token.png';
 
 	onMount(() => {
 		if (!browser || !container) return;
+		const root = container;
 
 		if (sessionStorage.getItem('svgAnimated')) return;
 
@@ -24,7 +26,7 @@
 		];
 
 		groups.forEach(({ selector, baseDelay }) => {
-			const paths = container.querySelectorAll(selector);
+			const paths = /** @type {NodeListOf<SVGPathElement>} */ (root.querySelectorAll(selector));
 			paths.forEach((path, i) => {
 				const length = path.getTotalLength();
 				path.style.strokeDasharray = `${length}`;
@@ -34,7 +36,7 @@
 
 		requestAnimationFrame(() => {
 			groups.forEach(({ selector, baseDelay }) => {
-				const paths = container.querySelectorAll(selector);
+				const paths = /** @type {NodeListOf<SVGPathElement>} */ (root.querySelectorAll(selector));
 				paths.forEach((path, i) => {
 					const duration = 0.6 + Math.random() * 0.3;
 					path.style.transition = `stroke-dashoffset ${duration}s cubic-bezier(0.4, 0, 0.2, 1) ${baseDelay + i * 35}ms, stroke 0.3s ease, stroke-width 0.3s ease`;
@@ -46,6 +48,7 @@
 		sessionStorage.setItem('svgAnimated', 'true');
 	});
 
+	/** @param {string} [destination] */
 	function navigateTo(destination) {
 		if (destination === 'ai' || destination === 'ar') {
 			goto(`/${destination}`);
@@ -58,6 +61,10 @@
 		goto('/projects');
 	}
 
+	/**
+	 * @param {KeyboardEvent} e
+	 * @param {string} [category]
+	 */
 	function handleKeydown(e, category) {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();

@@ -1,0 +1,17 @@
+{
+	// Cloudflare Workers config (NOT Pages).
+	// `wrangler deploy` ships the SvelteKit app as a Worker with Static Assets.
+	// The adapter sets the Worker entry and the assets directory at build time.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	// The Worker's name in the Cloudflare dashboard. Change it before the first deploy if you
+	// want another one; changing it later creates a second Worker.
+	"name": "arichive",
+	"compatibility_date": "2026-11-17",
+	"compatibility_flags": ["nodejs_compat"],
+	"assets": {
+		"binding": "ASSETS"
+	}
+	// CONTACT_KEY, CONTACT_EMAIL and CONTACT_PHONE are secrets, NOT vars. Set each with:
+	//   wrangler secret put CONTACT_KEY
+	// For local dev they come from .env (gitignored).
+}

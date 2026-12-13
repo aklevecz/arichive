@@ -1,10 +1,10 @@
 <script>
-	import ApplyFilters from '$lib/components/apply-filters.svelte';
-	import Header from '$lib/components/header.svelte';
-	import SearchBar from '$lib/components/search-bar.svelte';
-	import filter from '$lib/stores/filter.svelte';
-	import projects from '$lib/stores/projects.svelte';
-	import Seo from '$lib/components/seo.svelte';
+	import ApplyFilters from '#lib/components/apply-filters.svelte';
+	import Header from '#lib/components/header.svelte';
+	import SearchBar from '#lib/components/search-bar.svelte';
+	import filter from '#lib/stores/filter.svelte.js';
+	import projects from '#lib/stores/projects.svelte.js';
+	import Seo from '#lib/components/seo.svelte';
 
 	let filteredProjects = $derived(
 		projects.state.filter(projects.searchFilter).filter(projects.categoryFilter)
@@ -102,7 +102,7 @@
 		{/if}
 
 		<!-- Projects flow in columns -->
-		{#snippet projectLine(/** @type {Project} */ project)}
+		{#snippet projectLine(/** @type {import('#lib/types.js').ProjectData} */ project)}
 			<a href={`/projects/${project.id}`} class="article-item">
 				<p class="article-paragraph">
 					<strong class="project-item-name">{project.name}</strong> — {#each project.categories as category, i}<span class="category-phrase">{getCategoryDescription(category)}{i < project.categories.length - 1 ? ', ' : '.'}</span>{/each}

@@ -1,6 +1,9 @@
 <script>
+	// @ts-nocheck
+	// Not type-checked: no route imports this component at the moment and it was written
+	// without types. Remove the line above and fix what svelte-check reports before using it again.
 	import { onMount, onDestroy } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import * as THREE from 'three';
 
 	let {

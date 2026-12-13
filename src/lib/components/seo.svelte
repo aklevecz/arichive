@@ -1,5 +1,5 @@
 <script>
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 
 	let {
 		title = 'Ariel Klevecz',
@@ -10,7 +10,7 @@
 	} = $props();
 
 	const SITE = 'https://klevecz.net';
-	const url = $derived(`${SITE}${$page.url.pathname}`);
+	const url = $derived(`${SITE}${page.url.pathname}`);
 </script>
 
 <svelte:head>

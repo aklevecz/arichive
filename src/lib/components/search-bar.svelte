@@ -1,5 +1,5 @@
 <script>
-	import search from '$lib/stores/search.svelte';
+	import search from '#lib/stores/search.svelte.js';
 
 	/** @param {*} e */
 	function onInput(e) {
