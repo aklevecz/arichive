@@ -3,27 +3,70 @@
 
 	const meImg = 'https://eggs.yaytso.art/tokens/egg-token.png';
 
-	// One entry per word so a word never breaks across lines; `i` staggers the animation.
+	// Fixed per-letter numbers (not random, so server and browser render the same), giving each
+	// letter its own slow, out-of-step cycle. A few letters also turn over into their mirror image.
+	const turners = new Set([2, 8, 11]);
 	const words = ['ariel', 'klevecz'].map((word, w, all) => {
 		const offset = all.slice(0, w).join('').length;
-		return [...word].map((char, c) => ({ char, i: offset + c }));
+		return [...word].map((char, c) => {
+			const i = offset + c;
+			return {
+				char,
+				turn: turners.has(i),
+				dur: 11 + ((i * 37) % 9),
+				delay: -((i * 53) % 23),
+				lift: (((i * 29) % 7) - 3) * 0.012
+			};
+		});
 	});
 </script>
 
 <Seo title="Ariel Klevecz" description="Ariel Klevecz - Mad Scientist" image={meImg} />
 
+<svelte:head>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+	<link
+		href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&display=swap"
+		rel="stylesheet"
+	/>
+</svelte:head>
+
 <div class="home">
 	<img class="photo" src="/images/home/ariel.jpg" alt="" aria-hidden="true" />
 
-	<h1 class="name" aria-label="Ariel Klevecz">
-		{#each words as letters}
-			<span class="word" aria-hidden="true">
-				{#each letters as { char, i }}
-					<span class="letter" style:--i={i} data-char={char}>{char}</span>
-				{/each}
-			</span>
-		{/each}
-	</h1>
+	<div class="sigil">
+		<h1 class="name" aria-label="Ariel Klevecz">
+			{#each words as letters}
+				<span class="word" aria-hidden="true">
+					{#each letters as { char, turn, dur, delay, lift }}
+						<span
+							class="letter"
+							class:turn
+							style:--dur="{dur}s"
+							style:--delay="{delay}s"
+							style:--lift="{lift}em">{char}</span
+						>
+					{/each}
+				</span>
+			{/each}
+		</h1>
+		<p class="name reflection" aria-hidden="true">
+			{#each words as letters}
+				<span class="word">
+					{#each letters as { char, turn, dur, delay, lift }}
+						<span
+							class="letter"
+							class:turn
+							style:--dur="{dur}s"
+							style:--delay="{delay}s"
+							style:--lift="{lift}em">{char}</span
+						>
+					{/each}
+				</span>
+			{/each}
+		</p>
+	</div>
 </div>
 
 <style>
@@ -45,7 +88,8 @@
 		object-fit: cover;
 		object-position: 50% 25%;
 		/* Blur scales with the screen so phones and desktops look equally soft. */
-		filter: blur(clamp(8px, 1.3vmax, 22px)) brightness(0.85) contrast(1.1);
+		/* Dark enough that the inverted letters always come out pale. */
+		filter: blur(clamp(8px, 1.3vmax, 22px)) brightness(0.5) contrast(1.15);
 		animation: drift 24s ease-in-out infinite alternate;
 	}
 
@@ -58,21 +102,40 @@
 		}
 	}
 
-	.name {
+	.sigil {
 		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		/* White in "difference" mode inverts whatever part of the photo sits behind a letter. */
+		mix-blend-mode: difference;
+		color: #fff;
+	}
+
+	.name {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
-		gap: 0 0.28em;
+		gap: 0 0.6em;
 		margin: 0;
 		padding: 0 16px;
-		font-family: 'Helvetica Neue', Arial, sans-serif;
-		font-weight: 900;
-		font-size: clamp(56px, 15vw, 220px);
-		line-height: 1;
-		letter-spacing: -0.04em;
+		font-family: 'IM Fell English', 'Iowan Old Style', Georgia, serif;
+		font-weight: 400;
+		font-size: clamp(40px, 9vw, 140px);
+		line-height: 1.1;
+		letter-spacing: 0.22em;
 		text-align: center;
 		text-transform: none;
+	}
+
+	/* The name again, upside down and dim, like a reflection on still water. */
+	.reflection {
+		transform: scaleY(-1);
+		margin-top: -0.12em;
+		opacity: 0.22;
+		filter: blur(2px);
+		-webkit-mask-image: linear-gradient(to top, #000, transparent 70%);
+		mask-image: linear-gradient(to top, #000, transparent 70%);
 	}
 
 	.word {
@@ -80,87 +143,60 @@
 		white-space: nowrap;
 	}
 
-	/* Each letter is three layers: the span keeps the layout and the wobble, ::before is a
-	   red/cyan misprint ghost underneath, ::after is the rainbow on top. */
 	.letter {
-		position: relative;
 		display: inline-block;
-		color: transparent;
-		filter: drop-shadow(0 0.03em 0.05em rgba(0, 0, 0, 0.45));
-		animation: wave 3.6s ease-in-out infinite;
-		animation-delay: calc(var(--i) * -0.22s);
+		transform: translateY(var(--lift));
+		animation: drift-letter var(--dur) ease-in-out infinite;
+		animation-delay: var(--delay);
 	}
 
-	.letter::before,
-	.letter::after {
-		content: attr(data-char);
-		position: absolute;
-		inset: 0;
+	.letter.turn {
+		animation-name: turn-letter;
 	}
 
-	.letter::before {
-		color: rgba(255, 0, 90, 0.85);
-		text-shadow: -0.07em 0 rgba(0, 210, 255, 0.85);
-		animation: split 2.8s ease-in-out infinite;
-		animation-delay: calc(var(--i) * -0.17s);
-	}
-
-	.letter::after {
-		background: linear-gradient(
-			115deg,
-			#ff00b8,
-			#ffd400,
-			#00e5ff,
-			#6a00ff,
-			#ff5a00,
-			#ff00b8
-		);
-		background-size: 600% 100%;
-		background-position: calc(var(--i) * 8%) 50%;
-		-webkit-background-clip: text;
-		background-clip: text;
-		animation: shimmer 7s linear infinite;
-		animation-delay: calc(var(--i) * -0.35s);
-	}
-
-	@keyframes wave {
+	@keyframes drift-letter {
 		0%,
 		100% {
-			transform: translateY(0) skewX(0deg) scaleY(1);
+			transform: translateY(var(--lift));
+			filter: blur(0);
+			opacity: 1;
 		}
-		25% {
-			transform: translateY(-0.08em) skewX(-6deg) scaleY(1.06);
+		40% {
+			transform: translateY(calc(var(--lift) - 0.06em)) rotate(-2deg);
 		}
-		75% {
-			transform: translateY(0.06em) skewX(5deg) scaleY(0.95);
+		55% {
+			filter: blur(3px);
+			opacity: 0.55;
+		}
+		70% {
+			transform: translateY(calc(var(--lift) + 0.04em)) rotate(1.5deg);
+			filter: blur(0);
+			opacity: 1;
 		}
 	}
 
-	@keyframes shimmer {
-		to {
-			background-position: calc(var(--i) * 8% + 120%) 50%;
-		}
-	}
-
-	@keyframes split {
+	/* Some letters slowly turn over and sit mirrored for a while before turning back. */
+	@keyframes turn-letter {
 		0%,
+		30%,
 		100% {
-			transform: translate(0.02em, 0);
+			transform: translateY(var(--lift)) rotateY(0deg);
+			filter: blur(0);
 		}
-		50% {
-			transform: translate(0.08em, -0.03em);
+		42% {
+			filter: blur(2px);
+		}
+		50%,
+		80% {
+			transform: translateY(var(--lift)) rotateY(180deg);
+			filter: blur(0);
 		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.photo,
-		.letter,
-		.letter::before,
-		.letter::after {
+		.letter {
 			animation: none;
-		}
-		.letter::before {
-			transform: translate(0.04em, 0);
 		}
 	}
 </style>
