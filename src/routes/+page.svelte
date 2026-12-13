@@ -82,14 +82,14 @@
 	/* The photo bleeds past the edges so the blur doesn't leave a soft frame. */
 	.photo {
 		position: absolute;
-		inset: -6vmax;
-		width: calc(100% + 12vmax);
-		height: calc(100% + 12vmax);
+		inset: -12vmax;
+		width: calc(100% + 24vmax);
+		height: calc(100% + 24vmax);
 		object-fit: cover;
 		object-position: 50% 25%;
 		/* Blur scales with the screen so phones and desktops look equally soft. */
 		/* Dark enough that the inverted letters always come out pale. */
-		filter: blur(clamp(8px, 1.3vmax, 22px)) brightness(0.5) contrast(1.15);
+		filter: blur(clamp(18px, 3vmax, 48px)) brightness(0.5) contrast(1.15);
 		animation: drift 24s ease-in-out infinite alternate;
 	}
 
@@ -133,7 +133,7 @@
 		transform: scaleY(-1);
 		margin-top: -0.12em;
 		opacity: 0.22;
-		filter: blur(2px);
+		filter: blur(4px);
 		-webkit-mask-image: linear-gradient(to top, #000, transparent 70%);
 		mask-image: linear-gradient(to top, #000, transparent 70%);
 	}
@@ -165,7 +165,7 @@
 			transform: translateY(calc(var(--lift) - 0.06em)) rotate(-2deg);
 		}
 		55% {
-			filter: blur(3px);
+			filter: blur(6px);
 			opacity: 0.55;
 		}
 		70% {
@@ -184,7 +184,7 @@
 			filter: blur(0);
 		}
 		42% {
-			filter: blur(2px);
+			filter: blur(5px);
 		}
 		50%,
 		80% {
