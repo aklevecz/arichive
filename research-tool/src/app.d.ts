@@ -7,15 +7,15 @@ declare global {
 		// interface Locals {}
 		// interface PageData {}
 		// interface PageState {}
-		interface Platform {
-			env: {
-				DB: D1Database;
-				AI: Ai;
-				VECTORIZE: VectorizeIndex;
-				ANTHROPIC_API_KEY: string;
-			};
-			cf: CfProperties;
-			ctx: ExecutionContext;
+	}
+
+	/** The bindings from wrangler.jsonc, read with `import { env } from 'cloudflare:workers'`. */
+	namespace Cloudflare {
+		interface Env {
+			DB: D1Database;
+			AI: Ai;
+			VECTORIZE: VectorizeIndex;
+			ANTHROPIC_API_KEY?: string;
 		}
 	}
 }

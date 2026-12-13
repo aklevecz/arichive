@@ -1,13 +1,15 @@
-import { explainHighlight } from '$lib/server/anthropic.js';
-import { jsonResponse, preflight } from '$lib/server/cors.js';
+import { env } from 'cloudflare:workers';
+import { explainHighlight } from '#lib/server/anthropic.js';
+import { jsonResponse, preflight } from '#lib/server/cors.js';
 
 export function OPTIONS() {
 	return preflight();
 }
 
 /** POST { highlight, context?, sourceTitle? } -> structured explanation (not saved). */
-export async function POST({ request, platform }) {
-	if (!platform?.env?.ANTHROPIC_API_KEY) {
+export async function POST({ request }) {
+	const apiKey = env.ANTHROPIC_API_KEY;
+	if (!apiKey) {
 		return jsonResponse({ error: 'ANTHROPIC_API_KEY is not configured' }, 500);
 	}
 
@@ -24,7 +26,7 @@ export async function POST({ request, platform }) {
 	}
 
 	try {
-		const result = await explainHighlight(platform.env.ANTHROPIC_API_KEY, {
+		const result = await explainHighlight(apiKey, {
 			highlight,
 			context: body.context ?? '',
 			sourceTitle: body.sourceTitle ?? ''

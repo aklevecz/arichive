@@ -12,7 +12,10 @@ split into a standalone repo later (`git subtree split --prefix=research-tool`).
 
 ## Stack
 
-- **SvelteKit** + `@sveltejs/adapter-cloudflare` → Cloudflare **Worker with Static Assets**
+- **SvelteKit 3** (Svelte 5, Vite 8) + `@sveltejs/adapter-cloudflare` → Cloudflare **Worker with
+  Static Assets**. Needs Node 22.17 or newer. Config lives in `vite.config.js` (there is no
+  `svelte.config.js`), shared code is imported as `#lib/...`, and bindings come from
+  `import { env } from 'cloudflare:workers'` rather than `event.platform`.
 - **Claude** (`claude-opus-4-8`) for explanations — the thesis + seven-thinkers framework is
   prompt-cached in the system block, and responses use structured outputs so every entry
   comes back with explanation + thinker/concept tags
@@ -54,20 +57,24 @@ cp .dev.vars.example .dev.vars   # then edit in your key
 ## Develop
 
 ```sh
-# Full Worker runtime (D1 + Vectorize + Workers AI bindings). Use this — the
-# Anthropic call, embeddings, and Vectorize need the Worker runtime.
-npm run preview        # = wrangler dev
-
-# Plain Vite dev (fast UI iteration) works too, but /api routes that need
-# bindings will report "binding not available" until you use wrangler dev.
-npm run dev
+npm run dev            # Vite dev server: local D1, real Workers AI + Vectorize
+npm run dev:local      # same, without connecting to Cloudflare
+npm run preview        # builds, then `wrangler dev`: the production build in the real Worker runtime
+npm run check          # type-check
 ```
 
-> Workers AI and Vectorize execute remotely even in local dev; `wrangler dev`
-> connects to them. D1 can run `--local` (see the `db:migrate:local` script).
+Workers AI and Vectorize have no local simulator, so `npm run dev` and `npm run preview` connect
+to the real ones and need `npx wrangler login` first (they stop at startup without it). D1 always
+runs locally in dev, under `.wrangler/`; apply the schema once with `npm run db:migrate:local`.
+
+`npm run dev:local` starts without a Cloudflare login. Pages, the D1-backed list and
+`/api/explain` work; saving and searching return an error because they need embeddings.
 
 ## Deploy
 
 ```sh
 npm run deploy         # builds, then `wrangler deploy` → Cloudflare Worker
 ```
+
+The build copies `wrangler.jsonc` into its output (`.svelte-kit/cloudflare/worker/`) and
+`wrangler deploy` reads that copy, so rebuild after changing `wrangler.jsonc`.

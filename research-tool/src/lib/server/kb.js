@@ -26,7 +26,7 @@ function rowToEntry(row) {
 
 /**
  * Persist an entry to D1 and upsert its embedding into Vectorize.
- * @param {App.Platform['env']} env
+ * @param {Cloudflare.Env} env
  * @param {Omit<Entry, 'id' | 'created_at'>} data
  * @returns {Promise<Entry>}
  */
@@ -75,7 +75,7 @@ export async function saveEntry(env, data) {
 
 /**
  * List recent entries, optionally filtered by thinker.
- * @param {App.Platform['env']} env
+ * @param {Cloudflare.Env} env
  * @param {{ thinker?: string, limit?: number }} [opts]
  * @returns {Promise<Entry[]>}
  */
@@ -95,7 +95,7 @@ export async function listEntries(env, { thinker, limit = 100 } = {}) {
 
 /**
  * Semantic search: embed the query, find nearest entries in Vectorize, hydrate from D1.
- * @param {App.Platform['env']} env
+ * @param {Cloudflare.Env} env
  * @param {string} query
  * @param {number} [topK]
  * @returns {Promise<(Entry & { score: number })[]>}

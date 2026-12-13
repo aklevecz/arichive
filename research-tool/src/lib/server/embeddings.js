@@ -3,7 +3,7 @@
  * Kept separate from Claude so there's no second external API key — embeddings
  * run on the bound AI binding.
  *
- * @param {Ai} ai - platform.env.AI
+ * @param {Ai} ai - the AI binding (env.AI)
  * @param {string} text
  * @returns {Promise<number[]>}
  */

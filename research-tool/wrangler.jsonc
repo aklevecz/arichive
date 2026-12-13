@@ -1,14 +1,13 @@
 {
 	// Cloudflare Workers config (NOT Pages).
 	// `wrangler deploy` ships the SvelteKit app as a Worker with Static Assets.
+	// The adapter sets the Worker entry and the assets directory at build time.
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "research-tool",
-	"main": ".svelte-kit/cloudflare/_worker.js",
 	"compatibility_date": "2025-01-01",
 	"compatibility_flags": ["nodejs_compat"],
 	"assets": {
-		"binding": "ASSETS",
-		"directory": ".svelte-kit/cloudflare"
+		"binding": "ASSETS"
 	},
 	// D1: canonical store for knowledge-base entries.
 	// Create with: wrangler d1 create research_kb  → paste the returned database_id below.
@@ -22,15 +21,19 @@
 	],
 	// Vectorize: semantic search over entries. 768 dims = Workers AI bge-base-en-v1.5.
 	// Create with: wrangler vectorize create research-kb-index --dimensions=768 --metric=cosine
+	// `remote` only affects local dev: neither Vectorize nor Workers AI has a local simulator,
+	// so dev uses the real index and the real models (which needs `wrangler login`).
 	"vectorize": [
 		{
 			"binding": "VECTORIZE",
-			"index_name": "research-kb-index"
+			"index_name": "research-kb-index",
+			"remote": true
 		}
 	],
 	// Workers AI: generates embeddings (no external key needed).
 	"ai": {
-		"binding": "AI"
+		"binding": "AI",
+		"remote": true
 	}
 	// ANTHROPIC_API_KEY is a secret, NOT a var. Set it with:
 	//   wrangler secret put ANTHROPIC_API_KEY

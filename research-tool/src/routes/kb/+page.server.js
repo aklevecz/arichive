@@ -1,16 +1,17 @@
-import { listEntries } from '$lib/server/kb.js';
+import { env } from 'cloudflare:workers';
+import { listEntries } from '#lib/server/kb.js';
 
 /** Server-load recent entries (optionally filtered by ?thinker=). */
-export async function load({ url, platform }) {
+export async function load({ url }) {
 	const thinker = url.searchParams.get('thinker') ?? undefined;
 
-	if (!platform?.env?.DB) {
-		// Dev without bindings (plain `vite dev`): render the page, no data.
+	if (!env.DB) {
+		// No D1 binding configured: render the page, no data.
 		return { entries: [], thinker, unavailable: true };
 	}
 
 	try {
-		const entries = await listEntries(platform.env, { thinker });
+		const entries = await listEntries(env, { thinker });
 		return { entries, thinker, unavailable: false };
 	} catch (err) {
 		return {

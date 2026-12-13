@@ -1,18 +1,19 @@
-import { listEntries, saveEntry } from '$lib/server/kb.js';
-import { jsonResponse, preflight } from '$lib/server/cors.js';
+import { env } from 'cloudflare:workers';
+import { listEntries, saveEntry } from '#lib/server/kb.js';
+import { jsonResponse, preflight } from '#lib/server/cors.js';
 
 export function OPTIONS() {
 	return preflight();
 }
 
 /** GET /api/kb?thinker=Foucault -> recent entries. */
-export async function GET({ url, platform }) {
-	if (!platform?.env?.DB) {
+export async function GET({ url }) {
+	if (!env.DB) {
 		return jsonResponse({ error: 'DB binding not available (run via wrangler/deploy)' }, 500);
 	}
 	const thinker = url.searchParams.get('thinker') ?? undefined;
 	try {
-		const entries = await listEntries(platform.env, { thinker });
+		const entries = await listEntries(env, { thinker });
 		return jsonResponse({ entries });
 	} catch (err) {
 		return jsonResponse({ error: err instanceof Error ? err.message : 'List failed' }, 500);
@@ -20,8 +21,8 @@ export async function GET({ url, platform }) {
 }
 
 /** POST /api/kb  body = entry fields -> saves to D1 + Vectorize. */
-export async function POST({ request, platform }) {
-	if (!platform?.env?.DB) {
+export async function POST({ request }) {
+	if (!env.DB) {
 		return jsonResponse({ error: 'DB binding not available (run via wrangler/deploy)' }, 500);
 	}
 
@@ -37,7 +38,7 @@ export async function POST({ request, platform }) {
 	}
 
 	try {
-		const entry = await saveEntry(platform.env, {
+		const entry = await saveEntry(env, {
 			suggested_title: body.suggested_title ?? '',
 			highlight: body.highlight,
 			explanation: body.explanation,
